@@ -47,11 +47,34 @@ router.get("/code", (req, res) => {
         // 7️⃣ 异常处理
         console.error("generate qiniu upload token error:", err);
         res.status(500).json({
-            code:500,
+            code: 500,
             message: "Failed to generate upload token",
             data: { token: '' },
         });
     }
 });
-
+router.get('/putPolicy', (req, res) => {
+    try {
+        const options = {
+            scope: bucket,
+            expires: 3600 * 6, // 有效期 6 小时
+        };
+        const putPolicy = new qiniu.rs.PutPolicy(options);
+        const token = putPolicy.uploadToken(mac);
+        // 6️⃣ 返回给前端
+        res.json({
+            code: 200,
+            data: { token: token },
+            message: 'success'
+        });
+    } catch (err) {
+        // 7️⃣ 异常处理
+        console.error("generate qiniu upload token error:", err);
+        res.status(500).json({
+            code: 500,
+            message: "Failed to generate upload token",
+            data: { token: '' },
+        });
+    }
+})
 export default router;
