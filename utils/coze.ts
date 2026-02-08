@@ -10,7 +10,7 @@ const workflow_id = "7604034298467434550";
 const token = "pat_5RyVG0jN5Rdydvm61XXa8xM6ciWCjwhjKJSpUhnR13gJ8klb92H6x8X6rUTbQ11W";
 
 export interface MessageType {
-  question: string;
+  question?: string;
   content_type: string;
   role: string;
   type: string;

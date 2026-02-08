@@ -27,7 +27,7 @@ router.post("/chat", async (req, res) => {
     saveHistory({
       user_id,
       chat_id: current_chat_id,
-      content: context,
+      question: context,
       role: 'user',
       content_type: 'text',
       type: 'question',
@@ -78,7 +78,7 @@ router.post("/chat", async (req, res) => {
       saveHistory({
         user_id,
         chat_id: current_chat_id,
-        content: finalResponse,
+        answer: finalResponse,
         role: 'assistant',
         content_type: 'text',
         think: finalThink,
