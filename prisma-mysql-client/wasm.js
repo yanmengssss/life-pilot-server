@@ -135,6 +135,15 @@ exports.Prisma.UserScalarFieldEnum = {
   updatedAt: 'updatedAt'
 };
 
+exports.Prisma.ChatHistoryScalarFieldEnum = {
+  id: 'id',
+  title: 'title',
+  chatId: 'chatId',
+  userID: 'userID',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+};
+
 exports.Prisma.SortOrder = {
   asc: 'asc',
   desc: 'desc'
@@ -192,11 +201,19 @@ exports.Prisma.UserOrderByRelevanceFieldEnum = {
   wxID: 'wxID'
 };
 
+exports.Prisma.ChatHistoryOrderByRelevanceFieldEnum = {
+  id: 'id',
+  title: 'title',
+  chatId: 'chatId',
+  userID: 'userID'
+};
+
 
 exports.Prisma.ModelName = {
   Tags: 'Tags',
   Task: 'Task',
-  User: 'User'
+  User: 'User',
+  ChatHistory: 'ChatHistory'
 };
 /**
  * Create the Client
@@ -209,7 +226,7 @@ const config = {
       "value": "prisma-client-js"
     },
     "output": {
-      "value": "F:\\Graduation Project\\todoListServer\\prisma-mysql-client",
+      "value": "F:\\Graduation Project\\Server\\todoListServer\\prisma-mysql-client",
       "fromEnvVar": null
     },
     "config": {
@@ -220,10 +237,14 @@ const config = {
         "fromEnvVar": null,
         "value": "windows",
         "native": true
+      },
+      {
+        "fromEnvVar": null,
+        "value": "linux-musl-openssl-3.0.x"
       }
     ],
     "previewFeatures": [],
-    "sourceFilePath": "F:\\Graduation Project\\todoListServer\\prisma-mysql\\schema.prisma",
+    "sourceFilePath": "F:\\Graduation Project\\Server\\todoListServer\\prisma-mysql\\schema.prisma",
     "isCustomOutput": true
   },
   "relativeEnvPaths": {
@@ -246,13 +267,13 @@ const config = {
       }
     }
   },
-  "inlineSchema": "generator client {\n  provider = \"prisma-client-js\"\n  output   = \"../prisma-mysql-client\"\n}\n\ndatasource db {\n  provider = \"mysql\"\n  url      = env(\"MYSQL_DATABASE_URL\")\n}\n\nmodel Tags {\n  id     String  @unique\n  text   String\n  color  String?\n  userID String\n}\n\nmodel Task {\n  id          String    @unique\n  title       String\n  description String?\n  status      String\n  priority    Int\n  endAt       DateTime?\n  needTips    Boolean   @default(false)\n  userID      String\n  favorite    Boolean   @default(false)\n  tags        Json\n  completedAt DateTime?\n  createdAt   DateTime  @default(now())\n  updatedAt   DateTime  @updatedAt\n}\n\nmodel User {\n  id            Int      @id @default(autoincrement())\n  userID        String   @unique\n  email         String   @unique\n  tipsTime      Int      @default(48)\n  tipsFrequency Int      @default(6)\n  name          String?  @default(\"\")\n  password      String?  @default(\"\")\n  avatar        String?  @default(\"\")\n  phone         String?  @default(\"\")\n  githubID      String?  @default(\"\")\n  googleID      String?  @default(\"\")\n  tags          Json?    @default(dbgenerated(\"'[]'\"))\n  tasks         Json?    @default(dbgenerated(\"'[]'\"))\n  wxID          String?  @default(\"\")\n  createdAt     DateTime @default(now())\n  updatedAt     DateTime @updatedAt\n}\n",
-  "inlineSchemaHash": "249910e5ed1e14907968723992341a61e3b7600b29da14e594850adc277af75e",
+  "inlineSchema": "generator client {\n  provider      = \"prisma-client-js\"\n  output        = \"../prisma-mysql-client\"\n  binaryTargets = [\"native\", \"linux-musl-openssl-3.0.x\"]\n}\n\ndatasource db {\n  provider = \"mysql\"\n  url      = env(\"MYSQL_DATABASE_URL\")\n}\n\nmodel Tags {\n  id     String  @unique\n  text   String\n  color  String?\n  userID String\n}\n\nmodel Task {\n  id          String    @unique\n  title       String\n  description String?\n  status      String\n  priority    Int\n  endAt       DateTime?\n  needTips    Boolean   @default(false)\n  userID      String\n  favorite    Boolean   @default(false)\n  tags        Json\n  completedAt DateTime?\n  createdAt   DateTime  @default(now())\n  updatedAt   DateTime  @updatedAt\n}\n\nmodel User {\n  id            Int      @id @default(autoincrement())\n  userID        String   @unique\n  email         String   @unique\n  tipsTime      Int      @default(48)\n  tipsFrequency Int      @default(6)\n  name          String?  @default(\"\")\n  password      String?  @default(\"\")\n  avatar        String?  @default(\"\")\n  phone         String?  @default(\"\")\n  githubID      String?  @default(\"\")\n  googleID      String?  @default(\"\")\n  tags          Json?    @default(dbgenerated(\"'[]'\"))\n  tasks         Json?    @default(dbgenerated(\"'[]'\"))\n  wxID          String?  @default(\"\")\n  createdAt     DateTime @default(now())\n  updatedAt     DateTime @updatedAt\n}\n\nmodel ChatHistory {\n  id        String   @unique\n  title     String\n  chatId    String\n  userID    String\n  createdAt DateTime @default(now())\n  updatedAt DateTime @updatedAt\n}\n",
+  "inlineSchemaHash": "4c9c9a54fc778cffa6798bf656b2ae1cb42764d61cf45242ce70c2607be2f400",
   "copyEngine": true
 }
 config.dirname = '/'
 
-config.runtimeDataModel = JSON.parse("{\"models\":{\"Tags\":{\"fields\":[{\"name\":\"id\",\"kind\":\"scalar\",\"type\":\"String\"},{\"name\":\"text\",\"kind\":\"scalar\",\"type\":\"String\"},{\"name\":\"color\",\"kind\":\"scalar\",\"type\":\"String\"},{\"name\":\"userID\",\"kind\":\"scalar\",\"type\":\"String\"}],\"dbName\":null},\"Task\":{\"fields\":[{\"name\":\"id\",\"kind\":\"scalar\",\"type\":\"String\"},{\"name\":\"title\",\"kind\":\"scalar\",\"type\":\"String\"},{\"name\":\"description\",\"kind\":\"scalar\",\"type\":\"String\"},{\"name\":\"status\",\"kind\":\"scalar\",\"type\":\"String\"},{\"name\":\"priority\",\"kind\":\"scalar\",\"type\":\"Int\"},{\"name\":\"endAt\",\"kind\":\"scalar\",\"type\":\"DateTime\"},{\"name\":\"needTips\",\"kind\":\"scalar\",\"type\":\"Boolean\"},{\"name\":\"userID\",\"kind\":\"scalar\",\"type\":\"String\"},{\"name\":\"favorite\",\"kind\":\"scalar\",\"type\":\"Boolean\"},{\"name\":\"tags\",\"kind\":\"scalar\",\"type\":\"Json\"},{\"name\":\"completedAt\",\"kind\":\"scalar\",\"type\":\"DateTime\"},{\"name\":\"createdAt\",\"kind\":\"scalar\",\"type\":\"DateTime\"},{\"name\":\"updatedAt\",\"kind\":\"scalar\",\"type\":\"DateTime\"}],\"dbName\":null},\"User\":{\"fields\":[{\"name\":\"id\",\"kind\":\"scalar\",\"type\":\"Int\"},{\"name\":\"userID\",\"kind\":\"scalar\",\"type\":\"String\"},{\"name\":\"email\",\"kind\":\"scalar\",\"type\":\"String\"},{\"name\":\"tipsTime\",\"kind\":\"scalar\",\"type\":\"Int\"},{\"name\":\"tipsFrequency\",\"kind\":\"scalar\",\"type\":\"Int\"},{\"name\":\"name\",\"kind\":\"scalar\",\"type\":\"String\"},{\"name\":\"password\",\"kind\":\"scalar\",\"type\":\"String\"},{\"name\":\"avatar\",\"kind\":\"scalar\",\"type\":\"String\"},{\"name\":\"phone\",\"kind\":\"scalar\",\"type\":\"String\"},{\"name\":\"githubID\",\"kind\":\"scalar\",\"type\":\"String\"},{\"name\":\"googleID\",\"kind\":\"scalar\",\"type\":\"String\"},{\"name\":\"tags\",\"kind\":\"scalar\",\"type\":\"Json\"},{\"name\":\"tasks\",\"kind\":\"scalar\",\"type\":\"Json\"},{\"name\":\"wxID\",\"kind\":\"scalar\",\"type\":\"String\"},{\"name\":\"createdAt\",\"kind\":\"scalar\",\"type\":\"DateTime\"},{\"name\":\"updatedAt\",\"kind\":\"scalar\",\"type\":\"DateTime\"}],\"dbName\":null}},\"enums\":{},\"types\":{}}")
+config.runtimeDataModel = JSON.parse("{\"models\":{\"Tags\":{\"fields\":[{\"name\":\"id\",\"kind\":\"scalar\",\"type\":\"String\"},{\"name\":\"text\",\"kind\":\"scalar\",\"type\":\"String\"},{\"name\":\"color\",\"kind\":\"scalar\",\"type\":\"String\"},{\"name\":\"userID\",\"kind\":\"scalar\",\"type\":\"String\"}],\"dbName\":null},\"Task\":{\"fields\":[{\"name\":\"id\",\"kind\":\"scalar\",\"type\":\"String\"},{\"name\":\"title\",\"kind\":\"scalar\",\"type\":\"String\"},{\"name\":\"description\",\"kind\":\"scalar\",\"type\":\"String\"},{\"name\":\"status\",\"kind\":\"scalar\",\"type\":\"String\"},{\"name\":\"priority\",\"kind\":\"scalar\",\"type\":\"Int\"},{\"name\":\"endAt\",\"kind\":\"scalar\",\"type\":\"DateTime\"},{\"name\":\"needTips\",\"kind\":\"scalar\",\"type\":\"Boolean\"},{\"name\":\"userID\",\"kind\":\"scalar\",\"type\":\"String\"},{\"name\":\"favorite\",\"kind\":\"scalar\",\"type\":\"Boolean\"},{\"name\":\"tags\",\"kind\":\"scalar\",\"type\":\"Json\"},{\"name\":\"completedAt\",\"kind\":\"scalar\",\"type\":\"DateTime\"},{\"name\":\"createdAt\",\"kind\":\"scalar\",\"type\":\"DateTime\"},{\"name\":\"updatedAt\",\"kind\":\"scalar\",\"type\":\"DateTime\"}],\"dbName\":null},\"User\":{\"fields\":[{\"name\":\"id\",\"kind\":\"scalar\",\"type\":\"Int\"},{\"name\":\"userID\",\"kind\":\"scalar\",\"type\":\"String\"},{\"name\":\"email\",\"kind\":\"scalar\",\"type\":\"String\"},{\"name\":\"tipsTime\",\"kind\":\"scalar\",\"type\":\"Int\"},{\"name\":\"tipsFrequency\",\"kind\":\"scalar\",\"type\":\"Int\"},{\"name\":\"name\",\"kind\":\"scalar\",\"type\":\"String\"},{\"name\":\"password\",\"kind\":\"scalar\",\"type\":\"String\"},{\"name\":\"avatar\",\"kind\":\"scalar\",\"type\":\"String\"},{\"name\":\"phone\",\"kind\":\"scalar\",\"type\":\"String\"},{\"name\":\"githubID\",\"kind\":\"scalar\",\"type\":\"String\"},{\"name\":\"googleID\",\"kind\":\"scalar\",\"type\":\"String\"},{\"name\":\"tags\",\"kind\":\"scalar\",\"type\":\"Json\"},{\"name\":\"tasks\",\"kind\":\"scalar\",\"type\":\"Json\"},{\"name\":\"wxID\",\"kind\":\"scalar\",\"type\":\"String\"},{\"name\":\"createdAt\",\"kind\":\"scalar\",\"type\":\"DateTime\"},{\"name\":\"updatedAt\",\"kind\":\"scalar\",\"type\":\"DateTime\"}],\"dbName\":null},\"ChatHistory\":{\"fields\":[{\"name\":\"id\",\"kind\":\"scalar\",\"type\":\"String\"},{\"name\":\"title\",\"kind\":\"scalar\",\"type\":\"String\"},{\"name\":\"chatId\",\"kind\":\"scalar\",\"type\":\"String\"},{\"name\":\"userID\",\"kind\":\"scalar\",\"type\":\"String\"},{\"name\":\"createdAt\",\"kind\":\"scalar\",\"type\":\"DateTime\"},{\"name\":\"updatedAt\",\"kind\":\"scalar\",\"type\":\"DateTime\"}],\"dbName\":null}},\"enums\":{},\"types\":{}}")
 defineDmmfProperty(exports.Prisma, config.runtimeDataModel)
 config.engineWasm = {
   getRuntime: async () => require('./query_engine_bg.js'),

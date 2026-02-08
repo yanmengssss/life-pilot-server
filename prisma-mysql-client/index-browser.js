@@ -163,6 +163,15 @@ exports.Prisma.UserScalarFieldEnum = {
   updatedAt: 'updatedAt'
 };
 
+exports.Prisma.ChatHistoryScalarFieldEnum = {
+  id: 'id',
+  title: 'title',
+  chatId: 'chatId',
+  userID: 'userID',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+};
+
 exports.Prisma.SortOrder = {
   asc: 'asc',
   desc: 'desc'
@@ -220,11 +229,19 @@ exports.Prisma.UserOrderByRelevanceFieldEnum = {
   wxID: 'wxID'
 };
 
+exports.Prisma.ChatHistoryOrderByRelevanceFieldEnum = {
+  id: 'id',
+  title: 'title',
+  chatId: 'chatId',
+  userID: 'userID'
+};
+
 
 exports.Prisma.ModelName = {
   Tags: 'Tags',
   Task: 'Task',
-  User: 'User'
+  User: 'User',
+  ChatHistory: 'ChatHistory'
 };
 
 /**

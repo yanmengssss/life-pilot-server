@@ -27,7 +27,7 @@ export async function startScheduler() {
             // 1. 【拉取】获取当前时间之前（即该触发）的任务
             // range: 0 到 now, 限制一次取 10 个防止阻塞
             const taskIds = await redis.zrangebyscore(SCHEDULER_KEY, 0, now, "LIMIT", 0, 10);
-            console.log(taskIds, "本次需要执行的");
+            // console.log(taskIds, "本次需要执行的");
             if (taskIds.length > 0) {
                 // 并行处理这一批任务
                 await Promise.all(taskIds.map((id) => processTask(id)));

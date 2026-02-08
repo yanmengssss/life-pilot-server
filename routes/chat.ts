@@ -1,67 +1,179 @@
 import express from "express";
-import { baseURL, generateRequestData } from "../utils/coze";
-import { PassThrough } from "stream";
+import { createChatHistory, getHistory, MessageType, saveHistory } from "../utils/coze";
+import { randomUUID } from "crypto";
+import { runTaskAssistantStream } from "../langgraph";
+import { prisma } from "../DB/mysql";
+import { ChatHistory } from "../DB/mongo";
+
 const router = express.Router();
-const stream = new PassThrough();
+
 router.post("/chat", async (req, res) => {
-  const { user_id, context } = req.body;
-
-  if (!user_id || !context) {
-    return res.status(400).send("Missing user_id or context.");
-  }
-
-  const requestData = generateRequestData(user_id, context);
-
-  // 设置 SSE 响应头，支持实时流式输出
-  res.setHeader("Content-Type", "text/event-stream");
-  res.setHeader("Connection", "keep-alive");
-  res.setHeader("Cache-Control", "no-cache");
-  res.setHeader("X-Accel-Buffering", "no");
-  res.setHeader("Pragma", "no-cache");
-  res.flushHeaders?.(); // 🟢 强制立即发送头部，确保前端立即开始接收
-
   try {
-    const url = `${baseURL}/v3/chat`;
+    const { user_id, chat_id, context, conversation_name } = req.body;
+    console.log("Received request body:", JSON.stringify(req.body, null, 2));
 
-    // ✅ Node.js 18+ 自带 fetch，可直接使用
-    const apiResponse = await fetch(url, {
-      ...requestData,
-      cache: "no-store", // 🚫 禁止缓存（标准 Fetch API 语义）
-      headers: {
-        ...requestData.headers,
-        "Cache-Control": "no-cache, no-store, must-revalidate", // 禁止代理缓存
-        Pragma: "no-cache", // 兼容 HTTP/1.0
-        Expires: "0", // 禁止代理缓存
-      },
+    let current_chat_id = chat_id;
+    let current_conversation_name = conversation_name;
+    const current_chat_history: MessageType[] = await getHistory(user_id, chat_id);
+
+    if (!chat_id) {
+      const chatId = randomUUID();
+      const chat = await createChatHistory(user_id, context, chatId);
+      current_chat_id = chat.chatId;
+      current_conversation_name = chat.title;
+    }
+    const current_message_id = randomUUID();
+    // 保存用户消息
+    saveHistory({
+      user_id,
+      chat_id: current_chat_id,
+      content: context,
+      role: 'user',
+      content_type: 'text',
+      type: 'question',
+      message_id: current_message_id
     });
 
-    if (!apiResponse.ok || !apiResponse.body) {
-      res.status(500).send("API request failed");
-      return;
+    // 设置SSE响应头，确保流式传输
+    res.setHeader('Content-Type', 'text/event-stream');
+    res.setHeader('Cache-Control', 'no-cache');
+    res.setHeader('Connection', 'keep-alive');
+    res.setHeader('X-Accel-Buffering', 'no'); // 禁用Nginx缓冲
+
+    // 禁用 Nagle 算法，确保数据立即发送（关键！）
+    if (req.socket) {
+      req.socket.setNoDelay(true);
     }
+    // 立即刷新响应头
+    res.flushHeaders();
 
-    // ✅ Node.js 原生 fetch 返回的 body 是 WHATWG ReadableStream
-    // 可以直接使用 getReader()
-    const reader = apiResponse.body.getReader();
-    const decoder = new TextDecoder("utf-8");
-    let i = 0;
-    // 逐步读取数据块并实时转发给前端
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-
-      const chunk = decoder.decode(value, { stream: true });
-      console.log(chunk, i);
-      i++;
-      // 如果 Coze 返回的是 SSE 格式，可以直接写出
-      res.write(chunk);
+    let finalResponse = "";
+    let finalThink = "";
+    res.write(`data: ${JSON.stringify({
+      type: "id",
+      node: "start",
+      data: {
+        content: JSON.stringify({
+          current_chat_id,
+          current_message_id
+        })
+      }
+    })}\n`);
+    // 流式调用 LangGraph 工作流
+    for await (const event of runTaskAssistantStream(user_id, context)) {
+      // 使用 SSE 格式发送数据
+      const sseData = `data: ${JSON.stringify(event)}\n\n`;
+      res.write(sseData);
+      // 保存为最终答案
+      if (event.type === "response") {
+        finalResponse += event.data.content;
+      }
+      if (event.type === "think") {
+        finalThink += event.data.content;
+      }
     }
-
+    console.log(finalResponse, finalThink)
+    // 保存助手的最终回答
+    if (finalResponse) {
+      saveHistory({
+        user_id,
+        chat_id: current_chat_id,
+        content: finalResponse,
+        role: 'assistant',
+        content_type: 'text',
+        think: finalThink,
+        type: 'answer'
+      });
+    }
+    res.write(`data: ${JSON.stringify({
+      type: "done",
+      node: "end",
+      data: {
+        content: ""
+      }
+    })}\n\n`);
     res.end();
   } catch (error) {
-    console.error("Error:", error);
-    res.status(500).send("Internal server error.");
+    console.error("Chat error:", error);
+
+    // 检查响应头是否已经发送
+    if (!res.headersSent) {
+      // 如果还没发送响应头，返回 JSON 错误
+      res.status(500).send({
+        code: 500,
+        message: "Internal Server Error",
+        data: null
+      });
+    } else {
+      // 如果已经开始 SSE 流式传输，发送错误事件
+      const errorEvent = {
+        type: "error",
+        data: {
+          message: error instanceof Error ? error.message : "Unknown error"
+        }
+      };
+      res.write(`data: ${JSON.stringify(errorEvent)}\n\n`);
+      res.write(`data: ${JSON.stringify({
+        type: "done",
+        node: "end",
+        data: {
+          content: ""
+        }
+      })}\n\n`);
+      res.end();
+    }
   }
 });
+
+
+router.get("/history/list", async (req, res) => {
+  const { user_id } = req.query
+  try {
+    const history = await prisma.chatHistory.findMany({
+      where: {
+        userID: user_id as string
+      }
+    })
+    res.json({
+      code: 200,
+      data: history,
+      message: "success"
+    })
+  } catch (error) {
+    res.json({
+      code: 500,
+      message: "Internal Server Error",
+      data: null
+    })
+  }
+})
+
+router.get("/history/message", async (req, res) => {
+  try {
+    const { user_id, chat_id } = req.query
+    const messageList = await ChatHistory.find({
+      where: {
+        userID: user_id as string,
+        chatID: chat_id as string
+      },
+      // 只显示 content 和 role
+      select: {
+        content: true,
+        role: true
+      }
+    })
+    res.json({
+      code: 200,
+      data: messageList,
+      message: "success"
+    })
+  } catch (error) {
+    res.json({
+      code: 500,
+      message: "Internal Server Error",
+      data: null
+    })
+  }
+})
 
 export default router;

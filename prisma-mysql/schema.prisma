@@ -50,3 +50,12 @@ model User {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 }
+
+model ChatHistory {
+  id          String   @unique  
+  title       String
+  chatId      String
+  userID      String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}

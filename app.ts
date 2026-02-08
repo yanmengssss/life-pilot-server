@@ -5,6 +5,8 @@ import chatRouter from "./routes/chat";
 import ossRouter from "./routes/oss";
 import { startScheduler } from "./scheduler";
 const app = express();
+import { connectDB } from "./DB/mongo";
+connectDB()
 startScheduler()
 app.use(
   cors({

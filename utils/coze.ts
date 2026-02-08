@@ -1,27 +1,60 @@
-import { Response } from "express";
+
+import { randomUUID } from "crypto";
+import { ChatHistory } from "../DB/mongo";
+import { prisma } from "../DB/mysql";
+
 export const baseURL = "https://api.coze.cn";
-const bot_id = "7570256696950784063";
-const token =
-  "sat_yHJbLg08o0l61gRp1bniFlyW1LEf2ZmzSHQBqiouk5MlO2NKjyJFUnHqwe0LYfaT";
-export const generateRequestData = (user_id: string, context: string) => {
+
+// Workflow Chat API 配置
+const workflow_id = "7604034298467434550";
+const token = "pat_5RyVG0jN5Rdydvm61XXa8xM6ciWCjwhjKJSpUhnR13gJ8klb92H6x8X6rUTbQ11W";
+
+export interface MessageType {
+  question: string;
+  content_type: string;
+  role: string;
+  type: string;
+  message_id?: string;
+  think?: string;
+  answer?: string;
+}
+
+export interface ChatItemType extends MessageType {
+  user_id: string;
+  chat_id: string;
+}
+/**
+ * 生成 Workflow Chat API 请求数据（流式对话）
+ * @param user_id 用户ID
+ * @param context 用户输入内容
+ * @param conversation_name 对话名称（默认为 "Default"）
+ * @returns 请求配置对象
+ */
+export const generateRequestData = (
+  { user_id, context, conversation_name, history }: {
+    user_id: string,
+    context: string,
+    conversation_name: string,
+    history: MessageType[]
+  }
+) => {
   const data = JSON.stringify({
-    bot_id: bot_id,
-    user_id: user_id,
-    stream: true, // 设置为流式请求
+    workflow_id: workflow_id,
+    stream: true, // 启用流式传输
+    parameters: {
+      CONVERSATION_NAME: conversation_name,
+      USER_INPUT: context,
+      userID: user_id
+    },
     additional_messages: [
+      ...history,
       {
         content: context,
         content_type: "text",
         role: "user",
-        type: "question",
-      },
-    ],
-    parameters: {},
-    auto_save_history: true,
-    enable_card: true,
-    custom_variables: {
-      time: "",
-    },
+        type: "question"
+      }
+    ]
   });
 
   return {
@@ -33,3 +66,47 @@ export const generateRequestData = (user_id: string, context: string) => {
     body: data,
   };
 };
+
+export const getHistory = async (user_id: string, chat_id: string) => {
+  return (await ChatHistory.find({
+    user_id: user_id,
+    chat_id: chat_id,
+    limit: 10,
+    sort: {
+      createdAt: -1
+    }
+  })).map(item => {
+    return {
+      content: item.question || '',
+      content_type: item.content_type || '',
+      role: item.role || '',
+      type: item.type || ''
+    }
+  })
+}
+
+export const saveHistory = async ({ user_id, chat_id, question, role, content_type, type, message_id, think, answer }: ChatItemType) => {
+  return await ChatHistory.create({
+    user_id: user_id,
+    question: question,
+    answer: answer,
+    chat_id: chat_id,
+    role: role,
+    content_type: content_type,
+    type: type,
+    think: think,
+    message_id: message_id
+  })
+}
+
+export const createChatHistory = async (user_id: string, context: string, chatId: string) => {
+  const chat = await prisma.chatHistory.create({
+    data: {
+      id: randomUUID(),
+      userID: user_id,
+      chatId: chatId,
+      title: context,
+    }
+  })
+  return chat
+}
