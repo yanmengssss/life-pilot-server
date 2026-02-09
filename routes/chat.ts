@@ -60,7 +60,7 @@ router.post("/chat", async (req, res) => {
       }
     })}\n`);
     // 流式调用 LangGraph 工作流
-    for await (const event of runTaskAssistantStream(user_id, context)) {
+    for await (const event of runTaskAssistantStream(current_chat_id, user_id, context)) {
       // 使用 SSE 格式发送数据
       const sseData = `data: ${JSON.stringify(event)}\n\n`;
       res.write(sseData);
@@ -175,5 +175,6 @@ router.get("/history/message", async (req, res) => {
     })
   }
 })
+
 
 export default router;

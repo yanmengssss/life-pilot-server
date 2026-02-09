@@ -5,7 +5,7 @@ import {
   trimMessages,
 } from "@langchain/core/messages";
 import { prisma } from "../DB/mysql";
-import { deepspeakModel, doubaoModel } from "./model/deepspeak";
+import { deepspeakModel, geminiModel } from "./model";
 import {
   generateExecutorPrompt,
   generateInspectorPrompt,
@@ -77,6 +77,15 @@ const prepareContextNode = async (state: typeof GraphState.State) => {
   };
 };
 
+export const test = async () => {
+  const res = await geminiModel("请先在思考过程中计算 12345 * 67890 的结果，然后再回答。")
+  for await (const delta of res.fullStream) {
+    console.log(delta)
+  }
+}
+
+
+
 // 执行者节点
 const callExecutorNode = async (state: typeof GraphState.State) => {
   const prompt = generateExecutorPrompt({
@@ -89,20 +98,30 @@ const callExecutorNode = async (state: typeof GraphState.State) => {
   });
 
   let fullResponse = "";
-  const stream = await deepspeakModel.stream(prompt);
+  // const stream = await deepspeakModel.stream(prompt);
 
-  for await (const chunk of stream) {
-    const content = chunk.content as string;
-    fullResponse += content;
-    if (state.streamCallback && content) {
-      state.streamCallback({
-        type: "think",
-        node: "executor",
-        data: { content },
-      });
-    }
+  // for await (const chunk of stream) {
+  //   const content = chunk.content as string;
+  //   fullResponse += content;
+  //   if (state.streamCallback && content) {
+  //     state.streamCallback({
+  //       type: "think",
+  //       node: "executor",
+  //       data: { content },
+  //     });
+  //   }
+  // }
+
+  const res = await geminiModel(prompt)
+  for await (const delta of res.textStream) {
+    fullResponse += delta;
+    state.streamCallback?.({
+      type: "think",
+      node: "executor",
+      data: { content: delta },
+    });
   }
-
+  console.log("executor_response", fullResponse);
   // 此时不需要返回 messages 供 reducer 自动合并，因为你在外部保存
   return { executor_response: fullResponse };
 };
@@ -119,16 +138,26 @@ const callInspectorNode = async (state: typeof GraphState.State) => {
   });
 
   let fullResponse = "";
-  const stream = await deepspeakModel.stream(prompt);
-  for await (const chunk of stream) {
-    const content = chunk.content as string;
-    fullResponse += content;
+  // const stream = await deepspeakModel.stream(prompt);
+  // for await (const chunk of stream) {
+  //   const content = chunk.content as string;
+  //   fullResponse += content;
+  //   state.streamCallback?.({
+  //     type: "think",
+  //     node: "inspector",
+  //     data: { content },
+  //   });
+  // }
+  const res = await geminiModel(prompt)
+  for await (const delta of res.textStream) {
+    fullResponse += delta;
     state.streamCallback?.({
       type: "think",
       node: "inspector",
-      data: { content },
+      data: { content: delta },
     });
   }
+  console.log("inspector_feedback", fullResponse);
   return { inspector_feedback: fullResponse };
 };
 
@@ -157,23 +186,32 @@ const callManagerNode = async (state: typeof GraphState.State) => {
   });
 
   let fullResponse = "";
-  const stream = await deepspeakModel.stream(prompt);
-  for await (const chunk of stream) {
-    const content = chunk.content as string;
-    fullResponse += content;
+  // const stream = await deepspeakModel.stream(prompt);
+  // for await (const chunk of stream) {
+  //   const content = chunk.content as string;
+  //   fullResponse += content;
+  //   state.streamCallback?.({
+  //     type: "response",
+  //     node: "manager",
+  //     data: { content },
+  //   });
+  // }
+  const res = await geminiModel(prompt)
+  for await (const delta of res.textStream) {
+    fullResponse += delta;
     state.streamCallback?.({
       type: "response",
       node: "manager",
-      data: { content },
+      data: { content: delta },
     });
   }
+  console.log("manager_response", fullResponse);
   return { manager_response: fullResponse };
 };
-
 // --- 构建工作流图 ---
 const workflow = new StateGraph(GraphState)
   .addNode("get_time", getCurrentTimeNode)
-  .addNode("prepare_context", prepareContextNode) 
+  .addNode("prepare_context", prepareContextNode)
   .addNode("executor", callExecutorNode)
   .addNode("inspector", callInspectorNode)
   .addNode("manager", callManagerNode)

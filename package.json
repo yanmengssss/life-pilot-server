@@ -4,7 +4,7 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "dev": "tsx app.ts",
+    "dev": "tsx watch app.ts",
     "start": "tsx app.ts",
     "test": "echo \"Error: no test specified\" && exit 1"
   },
@@ -12,11 +12,15 @@
   "author": "",
   "license": "ISC",
   "dependencies": {
+    "@ai-sdk/anthropic": "^3.0.39",
+    "@ai-sdk/google": "^3.0.23",
+    "@ai-sdk/openai": "^3.0.26",
     "@coze/api": "^1.0.0",
     "@langchain/core": "^1.1.19",
     "@langchain/langgraph": "^1.1.4",
     "@langchain/openai": "^1.2.5",
     "@prisma/client": "6.19.2",
+    "ai": "^6.0.78",
     "axios": "^1.13.2",
     "cors": "^2.8.5",
     "dotenv": "^17.2.3",

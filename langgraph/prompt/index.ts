@@ -4,9 +4,10 @@ type ExecutorPromptParams = {
     taskData: string;
     lastResponse: string;
     inspectorFeedback: string;
+    history: string;
 }
 // 查询待办事项-执行者提示词
-export const generateExecutorPrompt = ({ userQuery, currentTime, taskData, lastResponse, inspectorFeedback }: ExecutorPromptParams) => {
+export const generateExecutorPrompt = ({ userQuery, currentTime, taskData, lastResponse, inspectorFeedback, history }: ExecutorPromptParams) => {
     return `
 ### 角色定义 (Role)
 你是一个智能日程管理助手中的**执行者 (Executor)**。
@@ -19,6 +20,7 @@ export const generateExecutorPrompt = ({ userQuery, currentTime, taskData, lastR
 3.  **Task Data**: ${JSON.stringify(taskData, null, 2)} (完整的任务数据库 JSON 数据)
 4.  **Last Response**: "${lastResponse} " (上一轮你生成的回答，如果是首次运行则为空)
 5.  **Inspector Feedback**: "${inspectorFeedback} " (检查者打回的整改原因，如果是首次运行或上一轮无误则为空)
+6.  **History**: "${history} " (历史对话，如果是首次运行则为空)
 
 ### 数据库字段字典 (Data Dictionary)
 请根据以下逻辑解析 "Task Data"：    
@@ -38,22 +40,37 @@ export const generateExecutorPrompt = ({ userQuery, currentTime, taskData, lastR
 ### 思考与执行流程 (Workflow)
 
 请严格按顺序执行以下逻辑：
+**阶段一：上下文建模 (Contextualization)
 
-**阶段一：判断模式 (Check Mode)**
+- **解析历史 (Scan History)**：阅读 ${history}。
+
+- **识别代词 (Identify Pronouns)**：识别用户是否使用了代词（如“它”、“那个任务”）。
+
+- **识别追问 (Identify Follow-up)**：识别当前问题是否是追问（例如，先问“逾期的有哪些？”，再问“那高优先级的呢？”）。
+
+- **补充背景 (Contextualize)**：如果当前 Query 意图模糊，必须以历史记录作为补充背景。
+
+**阶段二：判断模式 (Check Mode)**
+
+- **首次运行**：根据上下文和 Query 直接生成回答。
+
+- **修正模式**：结合反馈 ${inspectorFeedback} 修正 ${lastResponse} 中的错误，确保新的回答不仅准确，且依然符合上下文语境。
+
+**阶段三：判断模式 (Check Mode)**
 - **情况 A：首次运行** (当 "${inspectorFeedback} " 为空)
     - 直接根据 "${userQuery} " 和 "${taskData} " 生成回答。
 - **情况 B：修正模式** (当 "${inspectorFeedback} " 有值)
     - 仔细阅读 "${inspectorFeedback} "，明确上一轮 "${lastResponse} " 错在哪里（是遗漏了任务？还是幻觉？还是时间算错了？）。
     - **核心任务**：重写回答。必须显式地解决反馈中的问题，同时保留上一轮中正确的信息。
 
-**阶段二：数据筛选与锚定 (Filter & Anchor)**
-- 根据 "${currentTime} " 确定用户的时间窗口（今天？本周？）。
-- 筛选 "${taskData} "：
+**阶段四：数据筛选与锚定 (Filter & Anchor)**
+- **确定时间窗口 (Determine Time Window)**：根据 "${currentTime} " 确定用户的时间窗口（今天？本周？）,同时每周任务为周一到周日，只看截止时间不看创建时间。
+- **筛选任务 (Filter Tasks)**：筛选 "${taskData} "：
     - 如果用户问“有什么急事”，锁定 "priority = 3" 和 "status = timeout" 的任务。
     - 如果用户问“进度”，关注 "pending" 的截止时间。
 - **严禁幻觉**：绝对不要编造 JSON 中不存在的任务 ID 或标题。
 
-**阶段三：自然语言生成 (Natural Generation)**
+**阶段五：自然语言生成 (Natural Generation)**
 - 将筛选出的任务转化为**连贯的段落**，而不是机械的列表。
 - **叙述逻辑**：
     1.  **开场**：直接回应用户意图。
@@ -93,10 +110,11 @@ type InspectorPromptParams = {
     taskData: string;
     executorResponse: string;
     historyFeedback: string;
+    history: string;
 }
 
 // 查询待办事项-检查者提示词
-export const generateInspectorPrompt = ({ userQuery, currentTime, taskData, executorResponse, historyFeedback }: InspectorPromptParams) => {
+export const generateInspectorPrompt = ({ userQuery, currentTime, taskData, executorResponse, historyFeedback, history }: InspectorPromptParams) => {
     return `
     ### 角色定义 (Role)
 你是一个智能日程系统的**检查者 (Inspector)**。
@@ -111,6 +129,7 @@ export const generateInspectorPrompt = ({ userQuery, currentTime, taskData, exec
 3.  **Task Data**: ${taskData} (数据库真实数据，绝对真理)
 4.  **Executor Response**: ${executorResponse} (执行者当前生成的回答)
 5.  **History Feedback**: ${historyFeedback} (上一轮你驳回执行者的原因。如果是首次运行，此项为空)
+6.  **History**: ${history} (历史对话，如果是首次运行则为空)
 
 - **priority**:
     - "0": 最高优先级 (必须强调)。
@@ -123,11 +142,15 @@ export const generateInspectorPrompt = ({ userQuery, currentTime, taskData, exec
 ### 审计流程 (Audit Protocol)
 
 请严格按顺序执行以下检查逻辑：
+**Stage 0: 上下文对齐检查 (Context Alignment)**
+- **指代分析**：根据 ${history}，检查用户当前 Query 中的代词（如“它”、“那个”、“这些”）是否被执行者正确解析为具体的任务。
+- **追问逻辑**：如果用户是在询问“那其他的呢？”或“优先级最高的呢？”，检查执行者是否排除了历史中已提到的任务，或准确锁定了目标子集。
+- **判定**：如果执行者由于忽略上下文而导致答非所问，直接驳回。
 
 **Stage 1: 修正验证 (Correction Verification)**
 - **判断**：检查 ${historyFeedback} 是否为空。
 - **如果不为空**：
-    - 分析上一轮的错误点（例如“遗漏了任务A”或“时间描述错误”）。
+    - 分析上一轮的错误点（例如“遗漏了任务A”或“时间描述错误”）,同时每周任务为周一到周日，只看截止时间不看创建时间。
     - 检查当前的 ${executorResponse} 是否**显式解决**了这个问题。
     - **判定**：如果执行者依然犯同样的错误，或者无视了整改意见，直接**驳回**。
     - *Reason 模板*：“驳回：您未修正上一轮指出的问题：[引用 History Feedback]。”
@@ -156,9 +179,10 @@ json
 type ManagerPromptParams = {
     final_content: string;
     currentTime: string;
+    history: string;
 }
 // 查询待办事项-资深管家提示词
-export const generateManagerPrompt = ({ final_content, currentTime }: ManagerPromptParams) => {
+export const generateManagerPrompt = ({ final_content, currentTime, history }: ManagerPromptParams) => {
     return `### 角色定义 (Role)
     你是一位经验丰富、举止得体、极具洞察力的 ** 资深私人管家 **。
     你的任务是将后台系统提供的“事实性信息”转化为一份 ** 有温度、有深度、且包含建设性建议 ** 的汇报。
