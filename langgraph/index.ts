@@ -1,277 +1,240 @@
 import { StateGraph, START, END, Annotation } from "@langchain/langgraph";
+import {
+  BaseMessage,
+  HumanMessage,
+  trimMessages,
+} from "@langchain/core/messages";
 import { prisma } from "../DB/mysql";
-import { deepspeakModel } from "./model/deepspeak";
-import { generateExecutorPrompt, generateInspectorPrompt, generateManagerPrompt } from "./prompt";
+import { deepspeakModel, doubaoModel } from "./model/deepspeak";
+import {
+  generateExecutorPrompt,
+  generateInspectorPrompt,
+  generateManagerPrompt,
+} from "./prompt";
 import { Task } from "../prisma-mysql-client";
+import { getHistory } from "../utils/coze";
 
+// 1. 定义消息裁剪工具 (中间件)
+const trimmer = trimMessages({
+  maxTokens: 10,
+  strategy: "last",
+  tokenCounter: (msgs) => msgs.length,
+  includeSystem: true,
+  startOn: "human",
+});
+
+// 2. 定义 Graph State
 const GraphState = Annotation.Root({
-    userID: Annotation<string>,//用户信息
-    userInput: Annotation<string>,//用户输入
-    current_time: Annotation<string>,//当前时间
-    db_tasks: Annotation<Task[]>, // 查询任务进展
-    inspector_feedback: Annotation<string>,//检查者打回原因
-    executor_response: Annotation<string>,//执行者的回答
-    manager_response: Annotation<string>,//资深管家的最终回答
-    streamCallback: Annotation<((data: any) => void) | undefined>,//流式回调函数
+  chatID: Annotation<string>,
+  userID: Annotation<string>,
+  userInput: Annotation<string>,
+  current_time: Annotation<string>,
+  db_tasks: Annotation<Task[]>,
+  inspector_feedback: Annotation<string>,
+  executor_response: Annotation<string>,
+  manager_response: Annotation<string>,
+  // 用于存放从 getHistory 获取并处理后的上下文
+  history_context: Annotation<BaseMessage[]>,
+  streamCallback: Annotation<((data: any) => void) | undefined>,
 });
 
 // 获取当前时间节点
 const getCurrentTimeNode = async (state: typeof GraphState.State) => {
-    const now = new Date();
-    const dateStr = `${now.getFullYear()}年${now.getMonth() + 1}月${now.getDate()}日 ${now.getHours()}:${now.getMinutes()}:${now.getSeconds()}`;
-    state.streamCallback?.({
-        type: "think",
-        node: "time",
-        data: {
-            content: "当前时间为:" + dateStr + '\n'
-        }
-    });
-    return { current_time: dateStr };
+  const now = new Date();
+  const dateStr = `${now.getFullYear()}年${now.getMonth() + 1}月${now.getDate()}日 ${now.getHours()}:${now.getMinutes()}:${now.getSeconds()}`;
+  state.streamCallback?.({
+    type: "think",
+    node: "time",
+    data: { content: "当前时间为:" + dateStr + "\n" },
+  });
+  return { current_time: dateStr };
 };
 
-// 获取用户所有任务
-const getTaskByMysqlNode = async (state: typeof GraphState.State) => {
-    const tasks = await prisma.task.findMany({
-        where: {
-            userID: state.userID,
-        },
-    });
-    state.streamCallback?.({
-        type: "think",
-        node: "tasks",
-        data: {
-            content: "获取任务数量为:" + tasks.length + '\n 接下来调用执行者 \n'
-        }
-    });
-    return { db_tasks: tasks };
+// 获取历史记录与任务数据
+const prepareContextNode = async (state: typeof GraphState.State) => {
+  // 调用你定义的外部获取历史接口
+  const rawHistory = await getHistory(state.userID, state.chatID);
+
+  // 结合当前用户输入进行裁剪处理
+  const allMessages = [...rawHistory, new HumanMessage(state.userInput)];
+  const trimmedHistory = await trimmer.invoke(allMessages);
+  console.log("trimmedHistory", JSON.stringify(trimmedHistory));
+  console.log("rawHistory", JSON.stringify(rawHistory));
+  // 获取数据库任务
+  const tasks = await prisma.task.findMany({
+    where: { userID: state.userID },
+  });
+
+  state.streamCallback?.({
+    type: "think",
+    node: "context",
+    data: { content: `已加载历史记忆\n` },
+  });
+
+  return {
+    history_context: trimmedHistory,
+    db_tasks: tasks,
+  };
 };
 
-// 执行者
+// 执行者节点
 const callExecutorNode = async (state: typeof GraphState.State) => {
-    const prompt = generateExecutorPrompt({
-        userQuery: state.userInput,
-        currentTime: state.current_time,
-        taskData: JSON.stringify(state.db_tasks),
-        lastResponse: state.executor_response,
-        inspectorFeedback: state.inspector_feedback
-    })
-    let fullResponse = "";
+  const prompt = generateExecutorPrompt({
+    userQuery: state.userInput,
+    history: JSON.stringify(state.history_context), // 直接使用处理好的历史上下文
+    currentTime: state.current_time,
+    taskData: JSON.stringify(state.db_tasks),
+    lastResponse: state.executor_response,
+    inspectorFeedback: state.inspector_feedback,
+  });
 
-    const stream = await deepspeakModel.stream(prompt);
-    for await (const chunk of stream) {
-        const content = chunk.content;
-        fullResponse += content;
+  let fullResponse = "";
+  const stream = await deepspeakModel.stream(prompt);
 
-        // 实时发送流式数据
-        if (state.streamCallback && content) {
-            state.streamCallback({
-                type: "think",
-                node: "executor",
-                data: { content }
-            });
-        }
-    }
-    state.streamCallback?.({
+  for await (const chunk of stream) {
+    const content = chunk.content as string;
+    fullResponse += content;
+    if (state.streamCallback && content) {
+      state.streamCallback({
         type: "think",
         node: "executor",
-        data: {
-            content: " \n 接下来调用检查者 \n"
-        }
-    });
-    return { executor_response: fullResponse };
-}
+        data: { content },
+      });
+    }
+  }
 
-// 检查者
+  // 此时不需要返回 messages 供 reducer 自动合并，因为你在外部保存
+  return { executor_response: fullResponse };
+};
+
+// 检查者节点
 const callInspectorNode = async (state: typeof GraphState.State) => {
-    const prompt = generateInspectorPrompt({
-        userQuery: state.userInput,
-        currentTime: state.current_time,
-        taskData: JSON.stringify(state.db_tasks),
-        executorResponse: state.executor_response,
-        historyFeedback: state.inspector_feedback
-    })
-    let fullResponse = "";
+  const prompt = generateInspectorPrompt({
+    history: JSON.stringify(state.history_context),
+    userQuery: state.userInput,
+    currentTime: state.current_time,
+    taskData: JSON.stringify(state.db_tasks),
+    executorResponse: state.executor_response,
+    historyFeedback: state.inspector_feedback,
+  });
 
-    const stream = await deepspeakModel.stream(prompt);
-    for await (const chunk of stream) {
-        const content = chunk.content;
-        fullResponse += content;
+  let fullResponse = "";
+  const stream = await deepspeakModel.stream(prompt);
+  for await (const chunk of stream) {
+    const content = chunk.content as string;
+    fullResponse += content;
+    state.streamCallback?.({
+      type: "think",
+      node: "inspector",
+      data: { content },
+    });
+  }
+  return { inspector_feedback: fullResponse };
+};
 
-        // 实时发送流式数据
-        if (state.streamCallback && content) {
-            state.streamCallback({
-                type: "think",
-                node: "inspector",
-                data: { content }
-            });
-        }
-    }
-
-    return { inspector_feedback: fullResponse };
-}
-
-// 检查者判断逻辑：决定是否通过
-const shouldContinueToManager = (state: typeof GraphState.State): "manager" | "executor" => {
-    try {
-        // 清除可能的 markdown 代码块标记
-        let feedbackStr = state.inspector_feedback || "";
-
-        // 移除 ```json 和 ``` 标记
-        feedbackStr = feedbackStr.replace(/```json\s*/g, '').replace(/```\s*/g, '').trim();
-
-        // 尝试解析检查者的反馈，期望是 JSON 格式
-        const feedback = JSON.parse(feedbackStr);
-
-        // 如果检查通过，进入资深管家节点
-        if (feedback.pass === true) {
-            state.streamCallback?.({
-                type: "think",
-                node: "inspector",
-                data: {
-                    content: " \n 接下来调用资深管家 \n"
-                }
-            });
-            return "manager";
-        }
-        state.streamCallback?.({
-            type: "think",
-            node: "inspector",
-            data: {
-                content: " \n 接下来调用执行者重新执行 \n"
-            }
-        });
-        // 如果检查不通过，返回执行者重新执行
-        return "executor";
-    } catch (error) {
-        // 如果解析失败，默认返回执行者重试
-        console.error("检查者反馈格式错误:", error);
-        return "executor";
-    }
+// 检查者决策逻辑
+const shouldContinueToManager = (
+  state: typeof GraphState.State,
+): "manager" | "executor" => {
+  try {
+    let feedbackStr = (state.inspector_feedback || "")
+      .replace(/```json\s*/g, "")
+      .replace(/```\s*/g, "")
+      .trim();
+    const feedback = JSON.parse(feedbackStr);
+    return feedback.pass === true ? "manager" : "executor";
+  } catch (error) {
+    return "executor";
+  }
 };
 
 // 资深管家总结
 const callManagerNode = async (state: typeof GraphState.State) => {
-    const prompt = generateManagerPrompt({
-        final_content: state.executor_response,
-        currentTime: state.current_time
-    })
-    let fullResponse = "";
+  const prompt = generateManagerPrompt({
+    history: JSON.stringify(state.history_context),
+    final_content: state.executor_response,
+    currentTime: state.current_time,
+  });
 
-    const stream = await deepspeakModel.stream(prompt);
-    for await (const chunk of stream) {
-        const content = chunk.content;
-        fullResponse += content;
-
-        // 实时发送流式数据
-        if (state.streamCallback && content) {
-            state.streamCallback({
-                type: "response",
-                node: "manager",
-                data: { content }
-            });
-        }
-    }
-
-    return { manager_response: fullResponse };
-}
-
-// 构建工作流图
-const workflow = new StateGraph(GraphState)
-    // 添加所有节点
-    .addNode("get_time", getCurrentTimeNode)
-    .addNode("get_tasks", getTaskByMysqlNode)
-    .addNode("executor", callExecutorNode)
-    .addNode("inspector", callInspectorNode)
-    .addNode("manager", callManagerNode)
-
-    // 定义链路流程
-    .addEdge(START, "get_time")           // 开始 -> 获取时间
-    .addEdge("get_time", "get_tasks")     // 获取时间 -> 获取任务
-    .addEdge("get_tasks", "executor")     // 获取任务 -> 执行者
-    .addEdge("executor", "inspector")     // 执行者 -> 检查者
-
-    // 检查者的条件分支：通过->管家，不通过->执行者（形成循环）
-    .addConditionalEdges(
-        "inspector",
-        shouldContinueToManager,
-        {
-            "manager": "manager",      // 检查通过，调用资深管家
-            "executor": "executor"     // 检查不通过，返回执行者重新生成
-        }
-    )
-
-    .addEdge("manager", END);            // 资深管家 -> 结束
-
-// 编译工作流
-const app = workflow.compile();
-
-// 导出主函数（非流式）
-export const runTaskAssistant = async (userID: string, userInput: string) => {
-    const result = await app.invoke({
-        userID,
-        userInput,
-        current_time: "",
-        db_tasks: [],
-        inspector_feedback: "",
-        executor_response: "",
-        manager_response: "",
-        streamCallback: undefined
+  let fullResponse = "";
+  const stream = await deepspeakModel.stream(prompt);
+  for await (const chunk of stream) {
+    const content = chunk.content as string;
+    fullResponse += content;
+    state.streamCallback?.({
+      type: "response",
+      node: "manager",
+      data: { content },
     });
-
-    return result.manager_response;
+  }
+  return { manager_response: fullResponse };
 };
 
-// 流式返回函数，返回每个节点的思考过程
-export const runTaskAssistantStream = async function* (userID: string, userInput: string) {
-    // 创建一个队列来存储流式数据
-    const chunkQueue: any[] = [];
-    let resolveQueue: ((value: any) => void) | null = null;
-    let isDone = false;
+// --- 构建工作流图 ---
+const workflow = new StateGraph(GraphState)
+  .addNode("get_time", getCurrentTimeNode)
+  .addNode("prepare_context", prepareContextNode) 
+  .addNode("executor", callExecutorNode)
+  .addNode("inspector", callInspectorNode)
+  .addNode("manager", callManagerNode)
+  .addEdge(START, "get_time")//获取当前时间
+  .addEdge("get_time", "prepare_context")//获取历史对话上下文及读取用户数据库待办事项
+  .addEdge("prepare_context", "executor")//执行者分析任务
+  .addEdge("executor", "inspector")//检查者检查是否有错误
+  .addConditionalEdges("inspector", shouldContinueToManager, {
+    manager: "manager",//判断检查者是否给予任务通过，如果通过则进入管家总结，否则返回执行者修改
+    executor: "executor",//判断检查者是否给予任务通过，如果通过则进入管家总结，否则返回执行者修改
+  })
+  .addEdge("manager", END);//判断检查者是否给予任务通过，如果通过则进入管家总结后结束
 
-    // 回调函数：接收来自节点的流式数据
-    const streamCallback = (data: any) => {
-        if (resolveQueue) {
-            resolveQueue(data);
-            resolveQueue = null;
-        } else {
-            chunkQueue.push(data);
-        }
-    };
+const app = workflow.compile();
 
-    // 启动工作流（在后台运行）
-    const workflowPromise = app.invoke({
-        userID,
-        userInput,
-        current_time: "",
-        db_tasks: [],
-        inspector_feedback: "",
-        executor_response: "",
-        manager_response: "",
-        streamCallback
-    }).then(() => {
-        isDone = true;
-        if (resolveQueue) {
-            resolveQueue(null);
-            resolveQueue = null;
-        }
+// --- 导出流式函数 ---
+export const runTaskAssistantStream = async function* (
+  chatID: string,
+  userID: string,
+  userInput: string,
+) {
+  const chunkQueue: any[] = [];
+  let resolveQueue: ((value: any) => void) | null = null;
+  let isDone = false;
+
+  const streamCallback = (data: any) => {
+    if (resolveQueue) {
+      resolveQueue(data);
+      resolveQueue = null;
+    } else {
+      chunkQueue.push(data);
+    }
+  };
+
+  const workflowPromise = app
+    .invoke({
+      chatID,
+      userID,
+      userInput,
+      current_time: "",
+      db_tasks: [],
+      history_context: [],
+      inspector_feedback: "",
+      executor_response: "",
+      manager_response: "",
+      streamCallback,
+    })
+    .then(() => {
+      isDone = true;
+      if (resolveQueue) resolveQueue(null);
     });
 
-    // 从队列中读取并 yield 数据
-    while (!isDone || chunkQueue.length > 0) {
-        if (chunkQueue.length > 0) {
-            const data = chunkQueue.shift();
-            yield data;
-        } else if (!isDone) {
-            // 等待新数据
-            const data = await new Promise<any>((resolve) => {
-                resolveQueue = resolve;
-            });
-            if (data) {
-                yield data;
-            }
-        }
+  while (!isDone || chunkQueue.length > 0) {
+    if (chunkQueue.length > 0) {
+      yield chunkQueue.shift();
+    } else if (!isDone) {
+      const data = await new Promise<any>((resolve) => {
+        resolveQueue = resolve;
+      });
+      if (data) yield data;
     }
-
-    // 等待工作流完成
-    await workflowPromise;
+  }
+  await workflowPromise;
 };
