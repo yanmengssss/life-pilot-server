@@ -6,7 +6,11 @@ import {
   saveHistory,
 } from "../utils/coze";
 import { randomUUID } from "crypto";
-import { runBuildToDoStream, runWhatToDoStream } from "../langgraph";
+import {
+  runBuildToDoStream,
+  runWhatToDoStream,
+  resumeBuildToDoStream,
+} from "../langgraph";
 import { prisma } from "../DB/mysql";
 import { ChatHistory } from "../DB/mongo";
 
@@ -187,6 +191,7 @@ router.get("/history/message", async (req, res) => {
         answer: 1,
         role: 1,
         think: 1,
+        createdAt: 1,
         _id: 0, // 不返回 _id
       },
     ).sort({ createdAt: 1 }); // 按时间正序排列
@@ -197,8 +202,8 @@ router.get("/history/message", async (req, res) => {
       content: item.question || item.answer || "",
       role: item.role,
       think: item.think,
+      createdAt: item.createdAt,
     }));
-
     res.json({
       code: 200,
       data: messageList,
@@ -210,6 +215,113 @@ router.get("/history/message", async (req, res) => {
       message: "Internal Server Error",
       data: null,
     });
+  }
+});
+
+// 用户判断接口：accept/reject
+router.post("/chat/judgment", async (req, res) => {
+  try {
+    const { thread_id, decision, user_id, chat_id } = req.body;
+
+    if (!thread_id || !decision) {
+      return res.status(400).json({
+        code: 400,
+        message: "Missing thread_id or decision",
+        data: null,
+      });
+    }
+
+    // 设置SSE响应头
+    res.setHeader("Content-Type", "text/event-stream");
+    res.setHeader("Cache-Control", "no-cache");
+    res.setHeader("Connection", "keep-alive");
+    res.setHeader("X-Accel-Buffering", "no");
+    if (req.socket) {
+      req.socket.setNoDelay(true);
+    }
+    res.flushHeaders();
+
+    if (decision === "accept") {
+      // 用户接受，恢复工作流让其正常结束
+      for await (const event of resumeBuildToDoStream(thread_id, "accept")) {
+        const sseData = `data: ${JSON.stringify(event)}\n\n`;
+        res.write(sseData);
+      }
+
+      res.write(
+        `data: ${JSON.stringify({
+          type: "done",
+          node: "end",
+          data: { content: "" },
+        })}\n\n`,
+      );
+      res.end();
+    } else if (decision === "reject") {
+      // 用户拒绝，恢复工作流让 executor 重新执行
+      let finalResponse = "";
+      let finalThink = "";
+
+      for await (const event of resumeBuildToDoStream(thread_id, "reject")) {
+        const sseData = `data: ${JSON.stringify(event)}\n\n`;
+        res.write(sseData);
+
+        if (event.type === "response") {
+          finalResponse += event.data.content;
+        }
+        if (event.type === "think") {
+          finalThink += event.data.content;
+        }
+      }
+
+      // reject 后重新生成的结果也保存到历史
+      if (finalResponse && user_id && chat_id) {
+        saveHistory({
+          user_id,
+          chat_id,
+          answer: finalResponse,
+          role: "assistant",
+          content_type: "text",
+          think: finalThink,
+          type: "answer",
+        });
+      }
+
+      res.write(
+        `data: ${JSON.stringify({
+          type: "done",
+          node: "end",
+          data: { content: "" },
+        })}\n\n`,
+      );
+      res.end();
+    } else {
+      res.write(
+        `data: ${JSON.stringify({
+          type: "error",
+          data: { message: "Invalid decision, must be accept or reject" },
+        })}\n\n`,
+      );
+      res.end();
+    }
+  } catch (error) {
+    console.error("Judgment error:", error);
+    if (!res.headersSent) {
+      res.status(500).json({
+        code: 500,
+        message: "Internal Server Error",
+        data: null,
+      });
+    } else {
+      res.write(
+        `data: ${JSON.stringify({
+          type: "error",
+          data: {
+            message: error instanceof Error ? error.message : "Unknown error",
+          },
+        })}\n\n`,
+      );
+      res.end();
+    }
   }
 });
 

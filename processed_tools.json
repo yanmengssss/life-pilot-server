@@ -1,0 +1,214 @@
+{
+  "create_task": {
+    "description": "创建一个新的任务",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "userID": {
+          "type": "string",
+          "description": "用户ID"
+        },
+        "title": {
+          "type": "string",
+          "description": "任务标题"
+        },
+        "description": {
+          "type": "string",
+          "description": "任务描述（可选）"
+        },
+        "priority": {
+          "type": "number",
+          "description": "任务优先级（1-5，默认3）"
+        },
+        "endAt": {
+          "type": "string",
+          "description": "截止时间（ISO 8601格式，可选）"
+        },
+        "favorite": {
+          "type": "boolean",
+          "description": "是否收藏（默认false）"
+        },
+        "needTips": {
+          "type": "boolean",
+          "description": "是否需要提醒（默认false）"
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "标签数组（可选）"
+        }
+      },
+      "required": [
+        "userID",
+        "title"
+      ]
+    }
+  },
+  "get_tasks": {
+    "description": "查询任务列表",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "userID": {
+          "type": "string",
+          "description": "用户ID"
+        },
+        "status": {
+          "type": "string",
+          "description": "任务状态（pending/in-progress/completed）"
+        },
+        "pageSize": {
+          "type": "number",
+          "description": "每页数量（默认9）"
+        },
+        "pageNum": {
+          "type": "number",
+          "description": "页码（默认1）"
+        },
+        "beginTime": {
+          "type": "string",
+          "description": "开始时间（ISO 8601格式）"
+        },
+        "endTime": {
+          "type": "string",
+          "description": "结束时间（ISO 8601格式）"
+        },
+        "favorite": {
+          "type": "boolean",
+          "description": "是否只查询收藏的任务"
+        },
+        "searchText": {
+          "type": "string",
+          "description": "搜索文本（匹配标题或描述）"
+        }
+      },
+      "required": [
+        "userID"
+      ]
+    }
+  },
+  "update_task": {
+    "description": "更新任务信息",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "任务ID"
+        },
+        "userID": {
+          "type": "string",
+          "description": "用户ID"
+        },
+        "title": {
+          "type": "string",
+          "description": "任务标题"
+        },
+        "description": {
+          "type": "string",
+          "description": "任务描述"
+        },
+        "status": {
+          "type": "string",
+          "description": "任务状态（pending/in-progress/completed）"
+        },
+        "priority": {
+          "type": "number",
+          "description": "任务优先级（1-5）"
+        },
+        "endAt": {
+          "type": "string",
+          "description": "截止时间（ISO 8601格式）"
+        },
+        "favorite": {
+          "type": "boolean",
+          "description": "是否收藏"
+        },
+        "needTips": {
+          "type": "boolean",
+          "description": "是否需要提醒"
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "标签数组"
+        }
+      },
+      "required": [
+        "id",
+        "userID"
+      ]
+    }
+  },
+  "delete_task": {
+    "description": "删除任务（支持批量删除）",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          ],
+          "description": "任务ID或任务ID数组"
+        },
+        "userID": {
+          "type": "string",
+          "description": "用户ID"
+        }
+      },
+      "required": [
+        "id",
+        "userID"
+      ]
+    }
+  },
+  "create_tag": {
+    "description": "创建一个或多个新的标签",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "userID": {
+          "type": "string",
+          "description": "用户ID"
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "text": {
+                "type": "string",
+                "description": "标签文本"
+              },
+              "color": {
+                "type": "string",
+                "description": "标签颜色（如 #FF5733）"
+              }
+            },
+            "required": [
+              "text",
+              "color"
+            ]
+          },
+          "description": "标签数组，每个标签包含 text 和 color"
+        }
+      },
+      "required": [
+        "userID",
+        "tags"
+      ]
+    }
+  }
+}

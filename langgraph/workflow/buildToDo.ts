@@ -1,4 +1,13 @@
-import { StateGraph, START, END, Annotation } from "@langchain/langgraph";
+import {
+  StateGraph,
+  START,
+  END,
+  Annotation,
+  interrupt,
+  Command,
+  MemorySaver,
+} from "@langchain/langgraph";
+import { randomUUID } from "crypto";
 import { BaseMessage } from "@langchain/core/messages";
 import { deepspeakModel, geminiModel, openaiModel } from "../model";
 import {
@@ -7,6 +16,7 @@ import {
 } from "../prompt";
 import { Task } from "../../prisma-mysql-client";
 import { getCurrentTimeNode, prepareContextNode } from "./commonNode";
+import { mcpClient } from "../../utils/mcp";
 
 // 2. 定义 Graph State
 const GraphState = Annotation.Root({
@@ -125,8 +135,85 @@ const formatResponseNode = async (state: typeof GraphState.State) => {
     data: { content: content },
   });
 
-  console.log("formatted_response", content);
+
   return { manager_response: content }; // 复用 manager_response 字段，或者新建字段
+};
+
+// 调用 MCP 保存任务节点
+const saveToMcpNode = async (state: typeof GraphState.State) => {
+  const content = state.manager_response;
+  const jsonMatch = content.match(/```json\n([\s\S]*?)\n```/);
+  if (!jsonMatch) {
+    console.error("No JSON found in manager response");
+    return { manager_response: content + "\n\n❌ 未找到任务数据，无法保存。" };
+  }
+
+  const tasks = JSON.parse(jsonMatch[1]);
+  const results = [];
+
+  state.streamCallback?.({
+    type: "think",
+    node: "save_to_mcp",
+    data: { content: "正在调用mcp保存任务..." },
+  });
+
+  for (const task of tasks) {
+    try {
+      const result = await mcpClient.callTool("create_task", {
+        ...task,
+        userID: state.userID,
+      });
+      results.push(`✅ 任务 "${task.title}" 创建成功`);
+    } catch (error) {
+      console.error(`Failed to create task "${task.title}"`, error);
+      results.push(`❌ 任务 "${task.title}" 创建失败: ${error}`);
+    }
+  }
+
+  const finalResponse = content + "\n\n" + results.join("\n");
+
+  // Send final response update
+  state.streamCallback?.({
+    type: "response",
+    node: "save_to_mcp",
+    data: { content: finalResponse },
+  });
+
+  return { manager_response: finalResponse };
+};
+
+// 用户判断节点：中断等待用户 accept/reject
+const userJudgmentNode = async (state: typeof GraphState.State) => {
+  // 发送 confirm 事件通知前端展示 accept/reject 按钮
+  state.streamCallback?.({
+    type: "confirm",
+    node: "user_judgment",
+    data: { content: state.manager_response },
+  });
+
+  // 中断工作流，等待用户决定
+  const userDecision = interrupt("等待用户确认：accept 或 reject");
+
+  // 用户选择 reject，设置 inspector_feedback 并返回让 executor 重新执行
+  if (userDecision === "reject") {
+    return {
+      inspector_feedback: "用户拒绝",
+    };
+  }
+
+  // 用户选择 accept，直接返回不做修改
+  return {};
+};
+
+// 用户判断后的路由：accept → save_to_mcp, reject → executor
+const routeAfterJudgment = (
+  state: typeof GraphState.State,
+): "save_to_mcp" | "executor" => {
+  // 如果 inspector_feedback 是 "用户拒绝"，说明用户 reject 了
+  if (state.inspector_feedback === "用户拒绝") {
+    return "executor";
+  }
+  return "save_to_mcp";
 };
 
 const shouldContinueToFormatter = (
@@ -151,6 +238,8 @@ const shouldContinueToFormatter = (
 };
 
 // --- 构建工作流图 ---
+const checkpointer = new MemorySaver();
+
 const workflow = new StateGraph(GraphState)
   .addNode("get_time", (state) =>
     getCurrentTimeNode<typeof GraphState.State>(state),
@@ -160,7 +249,9 @@ const workflow = new StateGraph(GraphState)
   )
   .addNode("executor", callExecutorNode)
   .addNode("inspector", callInspectorNode)
-  .addNode("formatter", formatResponseNode) // 新增格式化节点
+  .addNode("formatter", formatResponseNode)
+  .addNode("user_judgment", userJudgmentNode)
+  .addNode("save_to_mcp", saveToMcpNode)
   .addEdge(START, "get_time")
   .addEdge("get_time", "prepare_context")
   .addEdge("prepare_context", "executor")
@@ -169,11 +260,21 @@ const workflow = new StateGraph(GraphState)
     formatter: "formatter",
     executor: "executor",
   })
-  .addEdge("formatter", END); // 结束
+  .addEdge("formatter", "user_judgment") // formatter 后进入用户判断
+  .addConditionalEdges("user_judgment", routeAfterJudgment, {
+    save_to_mcp: "save_to_mcp",
+    executor: "executor",
+  })
+  .addEdge("save_to_mcp", END);
 
-const app = workflow.compile();
+const app = workflow.compile({ checkpointer });
 
 // --- 导出流式函数 ---
+
+/**
+ * 首次执行工作流，运行到 user_judgment 节点时会中断，
+ * 返回 thread_id 供后续 resume 使用
+ */
 export const runBuildToDoStream = async function* (
   chatID: string,
   userID: string,
@@ -182,6 +283,7 @@ export const runBuildToDoStream = async function* (
   const chunkQueue: any[] = [];
   let resolveQueue: ((value: any) => void) | null = null;
   let isDone = false;
+  const threadId = randomUUID();
 
   const streamCallback = (data: any) => {
     if (resolveQueue) {
@@ -193,19 +295,94 @@ export const runBuildToDoStream = async function* (
   };
 
   const workflowPromise = app
-    .invoke({
-      chatID,
-      userID,
-      userInput,
-      current_time: "",
-      db_tasks: [],
-      history_context: [],
-      inspector_feedback: "",
-      executor_response: "",
-      manager_response: "",
-      streamCallback,
+    .invoke(
+      {
+        chatID,
+        userID,
+        userInput,
+        current_time: "",
+        db_tasks: [],
+        history_context: [],
+        inspector_feedback: "",
+        executor_response: "",
+        manager_response: "",
+        streamCallback,
+      },
+      { configurable: { thread_id: threadId } },
+    )
+    .then(() => {
+      isDone = true;
+      if (resolveQueue) resolveQueue(null);
+    })
+    .catch(() => {
+      // interrupt 会导致 invoke 提前结束，这里不作为错误处理
+      isDone = true;
+      if (resolveQueue) resolveQueue(null);
+    });
+
+  while (!isDone || chunkQueue.length > 0) {
+    if (chunkQueue.length > 0) {
+      yield chunkQueue.shift();
+    } else if (!isDone) {
+      const data = await new Promise<any>((resolve) => {
+        resolveQueue = resolve;
+      });
+      if (data) yield data;
+    }
+  }
+  await workflowPromise;
+
+  // 最后 yield thread_id，供前端保存用于后续 resume
+  yield {
+    type: "thread_id",
+    node: "system",
+    data: { content: threadId },
+  };
+};
+
+/**
+ * 恢复工作流：用户做出 accept / reject 决定后调用
+ * @param threadId - 之前工作流返回的 thread_id
+ * @param decision - "accept" 或 "reject"
+ */
+export const resumeBuildToDoStream = async function* (
+  threadId: string,
+  decision: "accept" | "reject",
+) {
+  const chunkQueue: any[] = [];
+  let resolveQueue: ((value: any) => void) | null = null;
+  let isDone = false;
+
+  // 获取当前状态，重新注入 streamCallback
+  const currentState = await app.getState({
+    configurable: { thread_id: threadId },
+  });
+
+  const streamCallback = (data: any) => {
+    if (resolveQueue) {
+      resolveQueue(data);
+      resolveQueue = null;
+    } else {
+      chunkQueue.push(data);
+    }
+  };
+
+  // 更新 state 中的 streamCallback
+  await app.updateState(
+    { configurable: { thread_id: threadId } },
+    { streamCallback },
+  );
+
+  // 使用 Command 恢复工作流，传入用户决定
+  const workflowPromise = app
+    .invoke(new Command({ resume: decision }), {
+      configurable: { thread_id: threadId },
     })
     .then(() => {
+      isDone = true;
+      if (resolveQueue) resolveQueue(null);
+    })
+    .catch(() => {
       isDone = true;
       if (resolveQueue) resolveQueue(null);
     });
