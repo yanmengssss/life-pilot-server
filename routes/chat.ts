@@ -1,7 +1,12 @@
 import express from "express";
-import { createChatHistory, getHistory, MessageType, saveHistory } from "../utils/coze";
+import {
+  createChatHistory,
+  getHistory,
+  MessageType,
+  saveHistory,
+} from "../utils/coze";
 import { randomUUID } from "crypto";
-import { runTaskAssistantStream } from "../langgraph";
+import { runBuildToDoStream, runWhatToDoStream } from "../langgraph";
 import { prisma } from "../DB/mysql";
 import { ChatHistory } from "../DB/mongo";
 
@@ -14,7 +19,10 @@ router.post("/chat", async (req, res) => {
 
     let current_chat_id = chat_id;
     let current_conversation_name = conversation_name;
-    const current_chat_history: MessageType[] = await getHistory(user_id, chat_id);
+    const current_chat_history: MessageType[] = await getHistory(
+      user_id,
+      chat_id,
+    );
 
     if (!chat_id) {
       const chatId = randomUUID();
@@ -28,17 +36,17 @@ router.post("/chat", async (req, res) => {
       user_id,
       chat_id: current_chat_id,
       question: context,
-      role: 'user',
-      content_type: 'text',
-      type: 'question',
-      message_id: current_message_id
+      role: "user",
+      content_type: "text",
+      type: "question",
+      message_id: current_message_id,
     });
 
     // 设置SSE响应头，确保流式传输
-    res.setHeader('Content-Type', 'text/event-stream');
-    res.setHeader('Cache-Control', 'no-cache');
-    res.setHeader('Connection', 'keep-alive');
-    res.setHeader('X-Accel-Buffering', 'no'); // 禁用Nginx缓冲
+    res.setHeader("Content-Type", "text/event-stream");
+    res.setHeader("Cache-Control", "no-cache");
+    res.setHeader("Connection", "keep-alive");
+    res.setHeader("X-Accel-Buffering", "no"); // 禁用Nginx缓冲
 
     // 禁用 Nagle 算法，确保数据立即发送（关键！）
     if (req.socket) {
@@ -49,18 +57,24 @@ router.post("/chat", async (req, res) => {
 
     let finalResponse = "";
     let finalThink = "";
-    res.write(`data: ${JSON.stringify({
-      type: "id",
-      node: "start",
-      data: {
-        content: JSON.stringify({
-          current_chat_id,
-          current_message_id
-        })
-      }
-    })}\n`);
+    res.write(
+      `data: ${JSON.stringify({
+        type: "id",
+        node: "start",
+        data: {
+          content: JSON.stringify({
+            current_chat_id,
+            current_message_id,
+          }),
+        },
+      })}\n`,
+    );
     // 流式调用 LangGraph 工作流
-    for await (const event of runTaskAssistantStream(current_chat_id, user_id, context)) {
+    for await (const event of runBuildToDoStream(
+      current_chat_id,
+      user_id,
+      context,
+    )) {
       // 使用 SSE 格式发送数据
       const sseData = `data: ${JSON.stringify(event)}\n\n`;
       res.write(sseData);
@@ -72,26 +86,28 @@ router.post("/chat", async (req, res) => {
         finalThink += event.data.content;
       }
     }
-    console.log(finalResponse, finalThink)
+    console.log(finalResponse, finalThink);
     // 保存助手的最终回答
     if (finalResponse) {
       saveHistory({
         user_id,
         chat_id: current_chat_id,
         answer: finalResponse,
-        role: 'assistant',
-        content_type: 'text',
+        role: "assistant",
+        content_type: "text",
         think: finalThink,
-        type: 'answer'
+        type: "answer",
       });
     }
-    res.write(`data: ${JSON.stringify({
-      type: "done",
-      node: "end",
-      data: {
-        content: ""
-      }
-    })}\n\n`);
+    res.write(
+      `data: ${JSON.stringify({
+        type: "done",
+        node: "end",
+        data: {
+          content: "",
+        },
+      })}\n\n`,
+    );
     res.end();
   } catch (error) {
     console.error("Chat error:", error);
@@ -102,79 +118,99 @@ router.post("/chat", async (req, res) => {
       res.status(500).send({
         code: 500,
         message: "Internal Server Error",
-        data: null
+        data: null,
       });
     } else {
       // 如果已经开始 SSE 流式传输，发送错误事件
       const errorEvent = {
         type: "error",
         data: {
-          message: error instanceof Error ? error.message : "Unknown error"
-        }
+          message: error instanceof Error ? error.message : "Unknown error",
+        },
       };
       res.write(`data: ${JSON.stringify(errorEvent)}\n\n`);
-      res.write(`data: ${JSON.stringify({
-        type: "done",
-        node: "end",
-        data: {
-          content: ""
-        }
-      })}\n\n`);
+      res.write(
+        `data: ${JSON.stringify({
+          type: "done",
+          node: "end",
+          data: {
+            content: "",
+          },
+        })}\n\n`,
+      );
       res.end();
     }
   }
 });
 
-
 router.get("/history/list", async (req, res) => {
-  const { user_id } = req.query
+  const { user_id } = req.query;
   try {
     const history = await prisma.chatHistory.findMany({
       where: {
-        userID: user_id as string
-      }
-    })
+        userID: user_id as string,
+      },
+    });
     res.json({
       code: 200,
       data: history,
-      message: "success"
-    })
+      message: "success",
+    });
   } catch (error) {
     res.json({
       code: 500,
       message: "Internal Server Error",
-      data: null
-    })
+      data: null,
+    });
   }
-})
+});
 
 router.get("/history/message", async (req, res) => {
   try {
-    const { user_id, chat_id } = req.query
-    const messageList = await ChatHistory.find({
-      where: {
-        userID: user_id as string,
-        chatID: chat_id as string
+    const { user_id, chat_id } = req.query;
+    if (!user_id || !chat_id) {
+      return res.json({
+        code: 400,
+        message: "Missing query parameters",
+        data: null,
+      });
+    }
+    const rawList = await ChatHistory.find(
+      {
+        user_id: user_id as string,
+        chat_id: chat_id as string,
       },
-      // 只显示 content 和 role
-      select: {
-        content: true,
-        role: true
-      }
-    })
+      {
+        // 筛选需要的字段 (1 表示包含)
+        message_id: 1,
+        question: 1,
+        answer: 1,
+        role: 1,
+        think: 1,
+        _id: 0, // 不返回 _id
+      },
+    ).sort({ createdAt: 1 }); // 按时间正序排列
+
+    const messageList = rawList.map((item: any) => ({
+      message_id: item.message_id,
+      // 数据库中 content 分散在 question 和 answer 字段
+      content: item.question || item.answer || "",
+      role: item.role,
+      think: item.think,
+    }));
+
     res.json({
       code: 200,
       data: messageList,
-      message: "success"
-    })
+      message: "success",
+    });
   } catch (error) {
     res.json({
       code: 500,
       message: "Internal Server Error",
-      data: null
-    })
+      data: null,
+    });
   }
-})
-
+});
 
 export default router;
