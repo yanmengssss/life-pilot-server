@@ -91,3 +91,7 @@ export class McpClient {
 }
 
 export const mcpClient = new McpClient();
+// 模块加载时立即连接 MCP 服务器，而不是等到调用时再连接
+mcpClient.connect().catch((error) => {
+    console.error("MCP client failed to connect on startup:", error);
+});

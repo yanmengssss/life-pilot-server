@@ -30,6 +30,7 @@ const GraphState = Annotation.Root({
   manager_response: Annotation<string>,
   // 用于存放从 getHistory 获取并处理后的上下文
   history_context: Annotation<BaseMessage[]>,
+  list: Annotation<string>,
   streamCallback: Annotation<((data: any) => void) | undefined>,
 });
 
@@ -103,6 +104,7 @@ const callInspectorNode = async (state: typeof GraphState.State) => {
 // 格式化输出节点
 const formatResponseNode = async (state: typeof GraphState.State) => {
   let content = "";
+  let listStr = "";
   try {
     // 清理可能的 markdown 标记
     const cleanJson = (state.executor_response || "")
@@ -116,6 +118,7 @@ const formatResponseNode = async (state: typeof GraphState.State) => {
 
     // 格式化：tips 普通文本，list 代码块
     content = `${tips}\n\n\`\`\`json\n${JSON.stringify(list, null, 2)}\n\`\`\``;
+    listStr = JSON.stringify(list, null, 2);
   } catch (e) {
     console.error("Format response error", e);
     // 降级处理：直接返回原内容
@@ -135,22 +138,16 @@ const formatResponseNode = async (state: typeof GraphState.State) => {
     data: { content: content },
   });
 
-
-  return { manager_response: content }; // 复用 manager_response 字段，或者新建字段
+  // 必须通过 return 返回 list，直接修改 state.list 不会被 checkpoint 持久化
+  // 这样在 interrupt 恢复后 saveToMcpNode 才能拿到正确的 list 数据
+  return { manager_response: content, list: listStr };
 };
 
 // 调用 MCP 保存任务节点
 const saveToMcpNode = async (state: typeof GraphState.State) => {
-  const content = state.manager_response;
-  const jsonMatch = content.match(/```json\n([\s\S]*?)\n```/);
-  if (!jsonMatch) {
-    console.error("No JSON found in manager response");
-    return { manager_response: content + "\n\n❌ 未找到任务数据，无法保存。" };
-  }
-
-  const tasks = JSON.parse(jsonMatch[1]);
+  const tasks = JSON.parse(state.list);
   const results = [];
-
+  console.log("tasks", tasks);
   state.streamCallback?.({
     type: "think",
     node: "save_to_mcp",
@@ -163,6 +160,7 @@ const saveToMcpNode = async (state: typeof GraphState.State) => {
         ...task,
         userID: state.userID,
       });
+      console.log("result", result);
       results.push(`✅ 任务 "${task.title}" 创建成功`);
     } catch (error) {
       console.error(`Failed to create task "${task.title}"`, error);
@@ -170,8 +168,8 @@ const saveToMcpNode = async (state: typeof GraphState.State) => {
     }
   }
 
-  const finalResponse = content + "\n\n" + results.join("\n");
-
+  const finalResponse = results.join("\n");
+  console.log("results", finalResponse);
   // Send final response update
   state.streamCallback?.({
     type: "response",
@@ -193,6 +191,8 @@ const userJudgmentNode = async (state: typeof GraphState.State) => {
 
   // 中断工作流，等待用户决定
   const userDecision = interrupt("等待用户确认：accept 或 reject");
+  console.log("[userJudgmentNode] userDecision:", userDecision);
+  console.log("[userJudgmentNode] state.list:", state.list);
 
   // 用户选择 reject，设置 inspector_feedback 并返回让 executor 重新执行
   if (userDecision === "reject") {
@@ -209,10 +209,12 @@ const userJudgmentNode = async (state: typeof GraphState.State) => {
 const routeAfterJudgment = (
   state: typeof GraphState.State,
 ): "save_to_mcp" | "executor" => {
+  console.log("[routeAfterJudgment] inspector_feedback:", state.inspector_feedback);
   // 如果 inspector_feedback 是 "用户拒绝"，说明用户 reject 了
   if (state.inspector_feedback === "用户拒绝") {
     return "executor";
   }
+
   return "save_to_mcp";
 };
 
@@ -352,13 +354,21 @@ export const resumeBuildToDoStream = async function* (
   const chunkQueue: any[] = [];
   let resolveQueue: ((value: any) => void) | null = null;
   let isDone = false;
+  let workflowError: any = null;
+
+  console.log("[resumeBuildToDoStream] Starting with threadId:", threadId, "decision:", decision);
 
   // 获取当前状态，重新注入 streamCallback
   const currentState = await app.getState({
     configurable: { thread_id: threadId },
   });
+  console.log("[resumeBuildToDoStream] Current state next:", currentState.next);
+  console.log("[resumeBuildToDoStream] Current state tasks:", currentState.tasks);
+  console.log("[resumeBuildToDoStream] Current state list:", currentState.values?.list);
+  console.log("[resumeBuildToDoStream] Current state inspector_feedback:", currentState.values?.inspector_feedback);
 
   const streamCallback = (data: any) => {
+    console.log("[resumeBuildToDoStream] streamCallback called with:", data?.type, data?.node);
     if (resolveQueue) {
       resolveQueue(data);
       resolveQueue = null;
@@ -378,11 +388,14 @@ export const resumeBuildToDoStream = async function* (
     .invoke(new Command({ resume: decision }), {
       configurable: { thread_id: threadId },
     })
-    .then(() => {
+    .then((result) => {
+      console.log("[resumeBuildToDoStream] Workflow completed successfully");
       isDone = true;
       if (resolveQueue) resolveQueue(null);
     })
-    .catch(() => {
+    .catch((error) => {
+      console.error("[resumeBuildToDoStream] Workflow error:", error);
+      workflowError = error;
       isDone = true;
       if (resolveQueue) resolveQueue(null);
     });
@@ -398,4 +411,13 @@ export const resumeBuildToDoStream = async function* (
     }
   }
   await workflowPromise;
+
+  // 如果有错误，通过 yield 发送错误信息给前端
+  if (workflowError) {
+    yield {
+      type: "error",
+      node: "system",
+      data: { content: `工作流执行出错: ${workflowError.message || workflowError}` },
+    };
+  }
 };
