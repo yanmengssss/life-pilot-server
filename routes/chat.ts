@@ -74,7 +74,7 @@ router.post("/chat", async (req, res) => {
       })}\n`,
     );
     // 流式调用 LangGraph 工作流
-    for await (const event of runBuildToDoStream(
+    for await (const event of runWhatToDoStream(
       current_chat_id,
       user_id,
       context,
