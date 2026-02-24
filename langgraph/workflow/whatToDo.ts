@@ -6,7 +6,7 @@ import {
   trimMessages,
 } from "@langchain/core/messages";
 import { prisma } from "../../DB/mysql";
-import { deepspeakModel, geminiModel, openaiModel } from "../model";
+import { gptMedel } from "../model";
 import {
   generateWhatToDoExecutorPrompt,
   generateWhatToDoInspectorPrompt,
@@ -61,7 +61,11 @@ const callExecutorNode = async (state: typeof GraphState.State) => {
     node: "executor",
     data: { content: "开始调用执行者" },
   });
-  const res = await deepspeakModel(prompt);
+  const res = await gptMedel({
+    promote: prompt.systemPrompt,
+    messages: [{ role: "user", content: prompt.humanPrompt }],
+    language: "zh-CN",
+  });
   for await (const delta of res.fullStream as any) {
     console.log("delta", delta, delta.text);
     if (!delta.text) continue;
@@ -106,7 +110,11 @@ const callInspectorNode = async (state: typeof GraphState.State) => {
   //     data: { content },
   //   });
   // }
-  const res = await deepspeakModel(prompt);
+  const res = await gptMedel({
+    promote: prompt.systemPrompt,
+    messages: [{ role: "user", content: prompt.humanPrompt }],
+    language: "zh-CN",
+  });
   for await (const delta of res.fullStream as any) {
     if (!delta.text) continue;
     if (delta.type === "text-delta") fullResponse += delta.text;
@@ -165,7 +173,11 @@ const callManagerNode = async (state: typeof GraphState.State) => {
     node: "manager",
     data: { content: "\n 开始调用资深管家 \n" },
   });
-  const res = await deepspeakModel(prompt);
+  const res = await gptMedel({
+    promote: prompt.systemPrompt,
+    messages: [{ role: "user", content: prompt.humanPrompt }],
+    language: "zh-CN",
+  });
   for await (const delta of res.fullStream as any) {
     if (!delta.text) continue;
     if (delta.type === "text-delta") {

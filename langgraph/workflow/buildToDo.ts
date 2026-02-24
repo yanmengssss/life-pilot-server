@@ -9,7 +9,7 @@ import {
 } from "@langchain/langgraph";
 import { randomUUID } from "crypto";
 import { BaseMessage } from "@langchain/core/messages";
-import { deepspeakModel, geminiModel, openaiModel } from "../model";
+import { gptMedel } from "../model";
 import {
   generateBuildToDoExecutorPrompt,
   generateBuildToDoInspectorPrompt,
@@ -51,7 +51,11 @@ const callExecutorNode = async (state: typeof GraphState.State) => {
     node: "executor",
     data: { content: "开始调用执行者" },
   });
-  const res = await deepspeakModel(prompt);
+  const res = await gptMedel({
+    promote: prompt.systemPrompt,
+    messages: [{ role: "user", content: prompt.humanPrompt }],
+    language: "zh-CN",
+  });
   for await (const delta of res.fullStream as any) {
     console.log("delta", delta, delta.text);
     if (!delta.text) continue;
@@ -87,7 +91,11 @@ const callInspectorNode = async (state: typeof GraphState.State) => {
     data: { content: "\n 开始调用检查者 \n" },
   });
 
-  const res = await deepspeakModel(prompt);
+  const res = await gptMedel({
+    promote: prompt.systemPrompt,
+    messages: [{ role: "user", content: prompt.humanPrompt }],
+    language: "zh-CN",
+  });
   for await (const delta of res.fullStream as any) {
     if (!delta.text) continue;
     if (delta.type === "text-delta") fullResponse += delta.text;

@@ -1,5 +1,4 @@
 import "dotenv/config";
-import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { streamText } from "ai";
 import type { ModelMessage } from "ai";
 import {
@@ -34,45 +33,9 @@ export async function deepspeakModel(prompt: string, options?: { useTools?: bool
     } as any);
 }
 
-const googleCustom = createGoogleGenerativeAI({
-    baseURL:
-        "https://globalai.vip/v1beta/models/gemini-3-pro-preview-thinking:generateContent",
-    apiKey: "sk-sxGoYGdDZL770la74J2MAH2dPCOIxCVJTClwB5xUKXRQV97K",
-});
-
-export async function geminiModel(prompt: string) {
-    return streamText({
-        model: googleCustom("gemini-3-pro-preview-thinking"), // 使用你指定的模型 ID
-        prompt: prompt,
-        providerOptions: {
-            thinking: {
-                includeThoughts: true, // 必须确保这个为 true
-            },
-        },
-    });
-}
-//
-const openaiCustom = createOpenAI({
-    baseURL: "https://globalai.vip/v1",
-    apiKey: "sk-sxGoYGdDZL770la74J2MAH2dPCOIxCVJTClwB5xUKXRQV97K",
-});
-
-export async function openaiModel(prompt: string) {
-    return streamText({
-        model: openaiCustom("gpt-4-32k"),
-        prompt: prompt,
-        providerOptions: {
-            openai: {
-                reasoningSummary: "detailed", // 'auto' for condensed or 'detailed' for comprehensive
-            },
-        },
-    });
-}
-
-
 const gptCustom = createOpenAI({
-    baseURL: process.env.ModelBaseUrl,
-    apiKey: process.env.ModelApiKey,
+    baseURL: process.env.GPTModelBaseUrl,
+    apiKey: process.env.GPTAPIKEY,
 });
 
 type MessageLike = BaseMessage | { role: string; content: string };
@@ -96,7 +59,7 @@ export async function gptMedel(state: {
     language: string;
     promote: string;
 }) {
-    const modelName = process.env.ModelName || "gpt-4o-mini";
+    const modelName = "gpt-4o-mini";
     const model = gptCustom.chat(modelName);
     const rawMessages = [
         new SystemMessage(state.promote),
