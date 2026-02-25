@@ -28,7 +28,7 @@ const upload = multer({ storage: multer.memoryStorage() });
 const accessKey = process.env.QN_AK || "";
 const secretKey = process.env.QN_SK || "";
 const bucket = process.env.QN_bucketName || "";
-const qiniuDomain = "http://su98q8m6n.hn-bkt.clouddn.com"; // 假设的测试域名，你可以在后面配置
+const qiniuDomain = "https://cdn.yanmengsss.xyz"; // 假设的测试域名，你可以在后面配置
 const mac = new qiniu.auth.digest.Mac(accessKey, secretKey);
 
 const uploadToQiniu = async (
@@ -121,15 +121,21 @@ router.post("/chat", upload.single("audio"), async (req, res) => {
     console.log("Final context to process:", context);
 
     let current_chat_id = chat_id;
-    let current_conversation_name = conversation_name;
+    let current_conversation_name = conversation_name || context || "新对话";
     const current_chat_history: MessageType[] = await getHistory(
       user_id,
       chat_id,
     );
 
     if (!chat_id) {
+      if (audioFile) current_conversation_name = "语音";
+
       const chatId = randomUUID();
-      const chat = await createChatHistory(user_id, context, chatId);
+      const chat = await createChatHistory(
+        user_id,
+        current_conversation_name,
+        chatId,
+      );
       current_chat_id = chat.chatId;
       current_conversation_name = chat.title;
     }
@@ -292,8 +298,11 @@ router.get("/history/message", async (req, res) => {
         question: 1,
         answer: 1,
         role: 1,
+        content_type: 1,
         think: 1,
         createdAt: 1,
+        audio_url: 1,
+        duration: 1,
         _id: 0, // 不返回 _id
       },
     ).sort({ createdAt: 1 }); // 按时间正序排列
@@ -303,6 +312,9 @@ router.get("/history/message", async (req, res) => {
       // 数据库中 content 分散在 question 和 answer 字段
       content: item.question || item.answer || "",
       role: item.role,
+      contentType: item.content_type,
+      audioUrl: item.audio_url,
+      duration: item.duration,
       think: item.think,
       createdAt: item.createdAt,
     }));

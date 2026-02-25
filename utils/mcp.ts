@@ -18,7 +18,7 @@ export class McpClient {
     this.transport = new StdioClientTransport({
       command: "node",
       args: [
-        "C:\\Users\\zhenshuoHuang\\Desktop\\gruadion\\todoList_mcp\\dist\\index.js",
+        "F:\\Graduation Project\\todoList_mcp\\dist\\index.js",
       ],
     });
 
