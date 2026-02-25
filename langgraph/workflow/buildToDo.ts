@@ -185,6 +185,12 @@ const saveToMcpNode = async (state: typeof GraphState.State) => {
     data: { content: finalResponse },
   });
 
+  state.streamCallback?.({
+    type: "refresh",
+    node: "save_to_mcp",
+    data: { content: "refresh" },
+  });
+
   return { manager_response: finalResponse };
 };
 
@@ -217,7 +223,10 @@ const userJudgmentNode = async (state: typeof GraphState.State) => {
 const routeAfterJudgment = (
   state: typeof GraphState.State,
 ): "save_to_mcp" | "executor" => {
-  console.log("[routeAfterJudgment] inspector_feedback:", state.inspector_feedback);
+  console.log(
+    "[routeAfterJudgment] inspector_feedback:",
+    state.inspector_feedback,
+  );
   // 如果 inspector_feedback 是 "用户拒绝"，说明用户 reject 了
   if (state.inspector_feedback === "用户拒绝") {
     return "executor";
@@ -364,19 +373,37 @@ export const resumeBuildToDoStream = async function* (
   let isDone = false;
   let workflowError: any = null;
 
-  console.log("[resumeBuildToDoStream] Starting with threadId:", threadId, "decision:", decision);
+  console.log(
+    "[resumeBuildToDoStream] Starting with threadId:",
+    threadId,
+    "decision:",
+    decision,
+  );
 
   // 获取当前状态，重新注入 streamCallback
   const currentState = await app.getState({
     configurable: { thread_id: threadId },
   });
   console.log("[resumeBuildToDoStream] Current state next:", currentState.next);
-  console.log("[resumeBuildToDoStream] Current state tasks:", currentState.tasks);
-  console.log("[resumeBuildToDoStream] Current state list:", currentState.values?.list);
-  console.log("[resumeBuildToDoStream] Current state inspector_feedback:", currentState.values?.inspector_feedback);
+  console.log(
+    "[resumeBuildToDoStream] Current state tasks:",
+    currentState.tasks,
+  );
+  console.log(
+    "[resumeBuildToDoStream] Current state list:",
+    currentState.values?.list,
+  );
+  console.log(
+    "[resumeBuildToDoStream] Current state inspector_feedback:",
+    currentState.values?.inspector_feedback,
+  );
 
   const streamCallback = (data: any) => {
-    console.log("[resumeBuildToDoStream] streamCallback called with:", data?.type, data?.node);
+    console.log(
+      "[resumeBuildToDoStream] streamCallback called with:",
+      data?.type,
+      data?.node,
+    );
     if (resolveQueue) {
       resolveQueue(data);
       resolveQueue = null;
@@ -425,7 +452,9 @@ export const resumeBuildToDoStream = async function* (
     yield {
       type: "error",
       node: "system",
-      data: { content: `工作流执行出错: ${workflowError.message || workflowError}` },
+      data: {
+        content: `工作流执行出错: ${workflowError.message || workflowError}`,
+      },
     };
   }
 };

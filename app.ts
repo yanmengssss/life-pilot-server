@@ -3,11 +3,12 @@ import express from "express";
 import cors from "cors";
 import chatRouter from "./routes/chat";
 import ossRouter from "./routes/oss";
+import ttsRouter from "./routes/tts";
 import { startScheduler } from "./scheduler";
 const app = express();
 import { connectDB } from "./DB/mongo";
-connectDB()
-startScheduler()
+connectDB();
+startScheduler();
 app.use(
   cors({
     origin: "*",
@@ -17,7 +18,7 @@ app.use(
     credentials: false,
     preflightContinue: false,
     optionsSuccessStatus: 204,
-  })
+  }),
 );
 app.disable("x-powered-by");
 
@@ -29,9 +30,9 @@ app.use((_req, res, next) => {
   next();
 });
 
-
 app.use("/chat", chatRouter);
-app.use("/oss", ossRouter)
+app.use("/oss", ossRouter);
+app.use("/tts", ttsRouter);
 
 app.listen(5000, () => {
   console.log("Server is running on port 5000");

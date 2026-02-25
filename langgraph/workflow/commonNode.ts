@@ -1,6 +1,7 @@
 import { prisma } from "../../DB/mysql";
 import { getHistory } from "../../utils/coze";
 import {
+  AIMessage,
   BaseMessage,
   HumanMessage,
   trimMessages,
@@ -48,8 +49,19 @@ export const prepareContextNode = async <
   // 调用你定义的外部获取历史接口
   const rawHistory = await getHistory(state.userID, state.chatID);
 
-  // 结合当前用户输入进行裁剪处理
-  const allMessages = [...rawHistory, new HumanMessage(state.userInput)];
+  // 结合当前用户输入进行裁剪处理, 由于 getHistory 是按时间倒序 limit 10 返回的，我们需要 reverse 变为正序
+  const historicalMessages = rawHistory.reverse().map((item: any) => {
+    if (item.role === "user") {
+      return new HumanMessage(item.content);
+    } else {
+      return new AIMessage(item.content); // 假设其他 role 是 assistant/AIMessage
+    }
+  });
+
+  const allMessages = [
+    ...historicalMessages,
+    new HumanMessage(state.userInput),
+  ];
   const trimmedHistory = await trimmer.invoke(allMessages as BaseMessage[]);
   // 获取数据库任务
   const tasks = await prisma.task.findMany({

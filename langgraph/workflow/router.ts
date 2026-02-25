@@ -1,9 +1,14 @@
 import { gptMedel } from "../model";
 import { generateWorkflowRouterPrompt } from "../prompt";
-import { runBuildToDoStream, runWhatToDoStream, runRagStream } from "..";
+import {
+  runBuildToDoStream,
+  runWhatToDoStream,
+  runRagStream,
+  runTrivelStream,
+} from "..";
 
 type RouterDecision = {
-  workflow: "build_todo" | "what_to_do" | "rag";
+  workflow: "build_todo" | "what_to_do" | "trivel" | "rag";
   confidence?: number;
   reason?: string;
 };
@@ -19,6 +24,7 @@ function parseJsonSafely(text: string): RouterDecision | null {
       obj &&
       (obj.workflow === "build_todo" ||
         obj.workflow === "what_to_do" ||
+        obj.workflow === "trivel" ||
         obj.workflow === "rag")
     ) {
       return obj as RouterDecision;
@@ -54,7 +60,10 @@ export const runSmartWorkflowStream = async function* (
     }
   }
 
-  const decision = parseJsonSafely(full) ?? { workflow: "rag", reason: "fallback" };
+  const decision = parseJsonSafely(full) ?? {
+    workflow: "rag",
+    reason: "fallback",
+  };
 
   yield {
     type: "think",
@@ -70,6 +79,10 @@ export const runSmartWorkflowStream = async function* (
     }
   } else if (decision.workflow === "what_to_do") {
     for await (const ev of runWhatToDoStream(chatID, userID, userInput)) {
+      yield ev;
+    }
+  } else if (decision.workflow === "trivel") {
+    for await (const ev of runTrivelStream(chatID, userID, userInput)) {
       yield ev;
     }
   } else {
