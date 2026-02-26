@@ -18,6 +18,9 @@ function sanitizeTextForTTS(text: string): string {
   return sanitized;
 }
 
+import { yanmengsClient } from "../utils/yanmengsClient";
+import { Readable } from "stream";
+
 router.post("/stream", async (req, res) => {
   try {
     const { text } = req.body;
@@ -34,20 +37,22 @@ router.post("/stream", async (req, res) => {
         .json({ error: "Text goes empty after sanitizing" });
     }
 
-    const pythonTTSUrl = "http://127.0.0.1:7100/tts/stream";
+    const ttsResponse = await yanmengsClient.tts.stream({
+      text: sanitizedText,
+    });
 
-    const response = await axios.post(
-      pythonTTSUrl,
-      { text: sanitizedText },
-      {
-        responseType: "stream",
-      },
-    );
+    if (!ttsResponse.ok) {
+      throw new Error(`TTS API Error: ${ttsResponse.status}`);
+    }
 
     res.setHeader("Content-Type", "audio/mpeg");
     res.setHeader("Transfer-Encoding", "chunked");
 
-    response.data.pipe(res);
+    if (ttsResponse.body) {
+      Readable.fromWeb(ttsResponse.body as any).pipe(res);
+    } else {
+      res.end();
+    }
   } catch (error: any) {
     console.error("TTS Stream proxy error:", error.message);
     res.status(500).json({ error: "Internal server error" });

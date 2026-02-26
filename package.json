@@ -38,7 +38,8 @@
     "nodemailer": "^7.0.12",
     "prisma": "^6.17.1",
     "qiniu": "^7.14.0",
-    "undici": "^7.16.0"
+    "undici": "^7.16.0",
+    "yanmengs-rag-package": "link:..\\yanmengs-ragPackage"
   },
   "devDependencies": {
     "@types/cors": "^2.8.17",

@@ -89,6 +89,9 @@ importers:
       undici:
         specifier: ^7.16.0
         version: 7.16.0
+      yanmengs-rag-package:
+        specifier: link:..\yanmengs-ragPackage
+        version: link:../yanmengs-ragPackage
     devDependencies:
       '@types/cors':
         specifier: ^2.8.17

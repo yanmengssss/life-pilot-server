@@ -5,10 +5,11 @@ import {
   runWhatToDoStream,
   runRagStream,
   runTrivelStream,
+  runHowToGoStream,
 } from "..";
 
 type RouterDecision = {
-  workflow: "build_todo" | "what_to_do" | "trivel" | "rag";
+  workflow: "build_todo" | "what_to_do" | "trivel" | "howToGo" | "rag";
   confidence?: number;
   reason?: string;
 };
@@ -25,6 +26,7 @@ function parseJsonSafely(text: string): RouterDecision | null {
       (obj.workflow === "build_todo" ||
         obj.workflow === "what_to_do" ||
         obj.workflow === "trivel" ||
+        obj.workflow === "howToGo" ||
         obj.workflow === "rag")
     ) {
       return obj as RouterDecision;
@@ -83,6 +85,10 @@ export const runSmartWorkflowStream = async function* (
     }
   } else if (decision.workflow === "trivel") {
     for await (const ev of runTrivelStream(chatID, userID, userInput)) {
+      yield ev;
+    }
+  } else if (decision.workflow === "howToGo") {
+    for await (const ev of runHowToGoStream(chatID, userID, userInput)) {
       yield ev;
     }
   } else {

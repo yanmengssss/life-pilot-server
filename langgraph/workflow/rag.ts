@@ -1,6 +1,6 @@
 import { StateGraph, START, END, Annotation } from "@langchain/langgraph";
-import axios from "axios";
 import { deepspeakModel } from "../model";
+import { yanmengsClient } from "../../utils/yanmengsClient";
 
 const GraphState = Annotation.Root({
   chatID: Annotation<string>,
@@ -17,19 +17,14 @@ const callRagNode = async (state: typeof GraphState.State) => {
     data: { content: "开始检索知识库" },
   });
 
-  const ragUrl = process.env.RAG_API_URL as string
   let ragAnswer = "";
   try {
-    const res = await axios.post(
-      ragUrl,
-      {
-        user_id: state.userID,
-        query: state.userInput,
-        top_k: 3,
-      },
-      { timeout: 15000 },
-    );
-    ragAnswer = res?.data?.answer || "";
+    const res = await yanmengsClient.chat.ask({
+      userId: state.userID,
+      query: state.userInput,
+      topK: 3,
+    });
+    ragAnswer = res?.answer || "";
   } catch {
     ragAnswer = "";
   }
