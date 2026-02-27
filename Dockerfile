@@ -27,9 +27,6 @@ RUN apk update && apk add --no-cache \
 ENV PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=true
 ENV PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium-browser
 
-# 【新增 3：全局安装 xhs-mcp】
-RUN pnpm add -g xhs-mcp@0.8.7
-
 # 拷贝依赖
 COPY --from=deps /app/node_modules ./node_modules
 
