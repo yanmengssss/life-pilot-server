@@ -2,12 +2,12 @@ pipeline {
     agent any
 
     environment {
-        // 定义镜像名称
-        IMAGE_NAME = "todolist-server"
+        // 定义镜像名称和容器名称
+        IMAGE_NAME = 'LifePilot-server'
+        CONTAINER_NAME = 'LifePilot-server-app'
         
-        // 💡 核心修改点：直接通过凭据 ID 获取机密文件
-        // Jenkins 会把这个安全文件临时存放在服务器上，并将路径赋值给 MY_ENV_FILE 变量
-        MY_ENV_FILE = credentials('LifePilotServer')
+        // 我们刚才截图里看到的那个凭据 ID
+        CRED_ID = 'LifePilotServer' 
     }
 
     stages {
@@ -17,35 +17,56 @@ pipeline {
             }
         }
 
-        stage('Prepare Env File') {
+        stage('Build Docker Image') {
             steps {
-                // 💡 核心修改点：直接将凭据文件复制到当前工作目录，并命名为 .env
-                sh 'cp $MY_ENV_FILE .env'
-                
-                // 验证 .env 生成情况 (注意：出于安全考虑，不要 cat 打印文件内容)
-                sh "ls -la .env" 
+                script {
+                    echo "Building Docker Image: ${IMAGE_NAME}..."
+                    // 根据当前代码重新打包镜像
+                    sh "docker build -t ${IMAGE_NAME}:latest ."
+                }
             }
         }
 
-        stage('Docker Build & Deploy Locally') {
+        stage('Deploy / Run Container') {
             steps {
-                // 使用 docker compose 重建并启动容器
-                sh "docker compose down || true"
-                sh "docker compose up -d --build" 
-                
-                // (可选) 清理不再使用的旧镜像，防止 Jenkins 磁盘爆满
-                sh "docker image prune -a -f --filter 'until=24h' || true"
+                script {
+                    echo "Deploying Docker Container: ${CONTAINER_NAME}..."
+                    
+                    // 检查并清理旧容器，防止端口冲突和重名报错
+                    sh "docker stop ${CONTAINER_NAME} || true"
+                    sh "docker rm ${CONTAINER_NAME} || true"
+                    
+                    // 获取刚才的 LifePilotServer.properties 机密文件
+                    withCredentials([file(credentialsId: "${CRED_ID}", variable: 'SECRET_ENV_FILE')]) {
+                        echo "Starting new container with environment file..."
+                        
+                        // 启动新容器
+                        // ⚠️ 重点注意：你需要把下面的 8080:8080 换成你 todolist-server 实际使用的端口！
+                        sh """
+                            docker run -d \
+                                --name ${CONTAINER_NAME} \
+                                --restart unless-stopped \
+                                -p 8080:8080 \
+                                --env-file "${SECRET_ENV_FILE}" \
+                                ${IMAGE_NAME}:latest
+                        """
+                    }
+                }
             }
         }
-
     }
 
     post {
+        always {
+            echo "Cleaning up dangling images..."
+            // 清理悬空镜像，防止把服务器磁盘占满
+            sh "docker image prune -f"
+        }
         success {
-            echo '🎉 构建与部署成功！'
+            echo "✅ Pipeline deployed successfully! Container ${CONTAINER_NAME} is running."
         }
         failure {
-            echo '❌ 部署失败，请检查 Jenkins 构建日志。'
+            echo "❌ Pipeline deployment failed! Please check logs."
         }
     }
 }
