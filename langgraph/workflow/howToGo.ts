@@ -15,10 +15,10 @@ const GraphState = Annotation.Root({
 
 // 执行者节点 (ReAct Agent)
 const callPlannerNode = async (state: typeof GraphState.State) => {
-  console.log(
-    "trivel planner received history_context:",
-    state.history_context,
-  );
+  // //console.log(
+  //   "trivel planner received history_context:",
+  //   state.history_context,
+  // );
   const prompt = generateTrivelAgentPrompt({
     userQuery: state.userInput,
     currentTime: state.current_time,
@@ -62,7 +62,7 @@ const callPlannerNode = async (state: typeof GraphState.State) => {
     }
   }
 
-  console.log("planner_response", fullResponse);
+  //console.log("planner_response", fullResponse);
   return {};
 };
 

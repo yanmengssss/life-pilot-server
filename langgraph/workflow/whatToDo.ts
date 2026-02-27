@@ -67,7 +67,7 @@ const callExecutorNode = async (state: typeof GraphState.State) => {
     language: "zh-CN",
   });
   for await (const delta of res.fullStream as any) {
-    console.log("delta", delta, delta.text);
+    ////console.log("delta", delta, delta.text);
     if (!delta.text) continue;
     if (delta.type === "text-delta") {
       fullResponse += delta.text;
@@ -78,7 +78,7 @@ const callExecutorNode = async (state: typeof GraphState.State) => {
       data: { content: delta.text },
     });
   }
-  console.log("executor_response", fullResponse);
+  ////console.log("executor_response", fullResponse);
   // 此时不需要返回 messages 供 reducer 自动合并，因为你在外部保存
   return { executor_response: fullResponse };
 };
@@ -124,7 +124,7 @@ const callInspectorNode = async (state: typeof GraphState.State) => {
       data: { content: delta.text },
     });
   }
-  console.log("inspector_feedback", fullResponse);
+  ////console.log("inspector_feedback", fullResponse);
   return { inspector_feedback: fullResponse };
 };
 
@@ -132,7 +132,7 @@ const shouldContinueToManager = (
   state: typeof GraphState.State,
 ): "manager" | "executor" => {
   try {
-    console.log("这里是分发者", state.inspector_feedback);
+    ////console.log("这里是分发者", state.inspector_feedback);
     let feedbackStr = (state.inspector_feedback || "")
       .replace(/```json\s*/g, "")
       .replace(/```\s*/g, "")
@@ -194,7 +194,7 @@ const callManagerNode = async (state: typeof GraphState.State) => {
         data: { content: delta.text },
       });
   }
-  console.log("manager_response", fullResponse);
+  ////console.log("manager_response", fullResponse);
   return { manager_response: fullResponse };
 };
 // --- 构建工作流图 ---

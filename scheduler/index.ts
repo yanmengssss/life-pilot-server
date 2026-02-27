@@ -27,7 +27,7 @@ export async function startScheduler() {
             // 1. 【拉取】获取当前时间之前（即该触发）的任务
             // range: 0 到 now, 限制一次取 10 个防止阻塞
             const taskIds = await redis.zrangebyscore(SCHEDULER_KEY, 0, now, "LIMIT", 0, 10);
-            // console.log(taskIds, "本次需要执行的");
+            // //console.log(taskIds, "本次需要执行的");
             if (taskIds.length > 0) {
                 // 并行处理这一批任务
                 await Promise.all(taskIds.map((id) => processTask(id)));
@@ -62,14 +62,14 @@ async function processTask(taskId: string) {
 
         // 如果数据库里任务没了（用户删了），就什么都不做，Redis 里也已经删了，流程结束
         if (!task) {
-            console.log(`任务 ${taskId} 在数据库不存在，跳过`);
+            //console.log(`任务 ${taskId} 在数据库不存在，跳过`);
             return;
         }
         const user = await getUser(task.userID);
         const now = Date.now();
         const endTime = task.endAt ? new Date(task.endAt).getTime() : Infinity;
         if (!user) {
-            console.log(`用户 ${task.userID} 在数据库不存在，跳过`);
+            //console.log(`用户 ${task.userID} 在数据库不存在，跳过`);
             return;
         }
         if (task.status === "completed") {
@@ -86,7 +86,7 @@ async function processTask(taskId: string) {
             sendMail(user.email, await MessageTemplate({ ...task, status: "timeout" } as TaskType));
         } else {
             // --- 情况 B: 任务进行中，需要提醒 ---
-            console.log(`📧 任务 ${taskId} 触发提醒，发送邮件...`);
+            //console.log(`📧 任务 ${taskId} 触发提醒，发送邮件...`);
             // 发送邮件逻辑
             sendMail(user.email, await MessageTemplate(task as TaskType));
 
@@ -97,11 +97,11 @@ async function processTask(taskId: string) {
             // 如果下一次提醒时间 还在 截至时间之前，就放回 Redis
             if (nextTriggerTime < endTime) {
                 await redis.zadd(SCHEDULER_KEY, nextTriggerTime, taskId);
-                console.log(`🔄 任务 ${taskId} 已重新调度至 ${new Date(nextTriggerTime).toLocaleString()}`);
+                //console.log(`🔄 任务 ${taskId} 已重新调度至 ${new Date(nextTriggerTime).toLocaleString()}`);
             } else {
                 // 如果下一次提醒已经超过截至时间了，通常就不再提醒了，
                 await redis.zadd(SCHEDULER_KEY, endTime, taskId);
-                console.log(`🛑 任务 ${taskId} 下次提醒将超时`);
+                //console.log(`🛑 任务 ${taskId} 下次提醒将超时`);
             }
         }
 

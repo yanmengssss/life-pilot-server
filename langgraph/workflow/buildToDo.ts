@@ -57,7 +57,7 @@ const callExecutorNode = async (state: typeof GraphState.State) => {
     language: "zh-CN",
   });
   for await (const delta of res.fullStream as any) {
-    console.log("delta", delta, delta.text);
+    //console.log("delta", delta, delta.text);
     if (!delta.text) continue;
     if (delta.type === "text-delta") {
       fullResponse += delta.text;
@@ -68,7 +68,7 @@ const callExecutorNode = async (state: typeof GraphState.State) => {
       data: { content: delta.text },
     });
   }
-  console.log("executor_response", fullResponse);
+  //console.log("executor_response", fullResponse);
   // 此时不需要返回 messages 供 reducer 自动合并，因为你在外部保存
   return { executor_response: fullResponse };
 };
@@ -105,7 +105,7 @@ const callInspectorNode = async (state: typeof GraphState.State) => {
       data: { content: delta.text },
     });
   }
-  console.log("inspector_feedback", fullResponse);
+  //console.log("inspector_feedback", fullResponse);
   return { inspector_feedback: fullResponse };
 };
 
@@ -155,7 +155,7 @@ const formatResponseNode = async (state: typeof GraphState.State) => {
 const saveToMcpNode = async (state: typeof GraphState.State) => {
   const tasks = JSON.parse(state.list);
   const results = [];
-  console.log("tasks", tasks);
+  //console.log("tasks", tasks);
   state.streamCallback?.({
     type: "think",
     node: "save_to_mcp",
@@ -168,7 +168,7 @@ const saveToMcpNode = async (state: typeof GraphState.State) => {
         ...task,
         userID: state.userID,
       });
-      console.log("result", result);
+      //console.log("result", result);
       results.push(`✅ 任务 "${task.title}" 创建成功`);
     } catch (error) {
       console.error(`Failed to create task "${task.title}"`, error);
@@ -177,7 +177,7 @@ const saveToMcpNode = async (state: typeof GraphState.State) => {
   }
 
   const finalResponse = results.join("\n");
-  console.log("results", finalResponse);
+  //console.log("results", finalResponse);
   // Send final response update
   state.streamCallback?.({
     type: "response",
@@ -205,8 +205,8 @@ const userJudgmentNode = async (state: typeof GraphState.State) => {
 
   // 中断工作流，等待用户决定
   const userDecision = interrupt("等待用户确认：accept 或 reject");
-  console.log("[userJudgmentNode] userDecision:", userDecision);
-  console.log("[userJudgmentNode] state.list:", state.list);
+  //console.log("[userJudgmentNode] userDecision:", userDecision);
+  //console.log("[userJudgmentNode] state.list:", state.list);
 
   // 用户选择 reject，设置 inspector_feedback 并返回让 executor 重新执行
   if (userDecision === "reject") {
@@ -223,10 +223,10 @@ const userJudgmentNode = async (state: typeof GraphState.State) => {
 const routeAfterJudgment = (
   state: typeof GraphState.State,
 ): "save_to_mcp" | "executor" => {
-  console.log(
-    "[routeAfterJudgment] inspector_feedback:",
-    state.inspector_feedback,
-  );
+  //console.log(
+  // "[routeAfterJudgment] inspector_feedback:",
+  //   state.inspector_feedback,
+  // );
   // 如果 inspector_feedback 是 "用户拒绝"，说明用户 reject 了
   if (state.inspector_feedback === "用户拒绝") {
     return "executor";
@@ -239,7 +239,7 @@ const shouldContinueToFormatter = (
   state: typeof GraphState.State,
 ): "formatter" | "executor" => {
   try {
-    console.log("这里是分发者", state.inspector_feedback);
+    //console.log("这里是分发者", state.inspector_feedback);
     let feedbackStr = (state.inspector_feedback || "")
       .replace(/```json\s*/g, "")
       .replace(/```\s*/g, "")
@@ -373,37 +373,37 @@ export const resumeBuildToDoStream = async function* (
   let isDone = false;
   let workflowError: any = null;
 
-  console.log(
-    "[resumeBuildToDoStream] Starting with threadId:",
-    threadId,
-    "decision:",
-    decision,
-  );
+  //console.log(
+  // "[resumeBuildToDoStream] Starting with threadId:",
+  //   threadId,
+  //   "decision:",
+  //   decision,
+  // );
 
   // 获取当前状态，重新注入 streamCallback
   const currentState = await app.getState({
     configurable: { thread_id: threadId },
   });
-  console.log("[resumeBuildToDoStream] Current state next:", currentState.next);
-  console.log(
-    "[resumeBuildToDoStream] Current state tasks:",
-    currentState.tasks,
-  );
-  console.log(
-    "[resumeBuildToDoStream] Current state list:",
-    currentState.values?.list,
-  );
-  console.log(
-    "[resumeBuildToDoStream] Current state inspector_feedback:",
-    currentState.values?.inspector_feedback,
-  );
+  //console.log("[resumeBuildToDoStream] Current state next:", currentState.next);
+  //console.log(
+  // "[resumeBuildToDoStream] Current state tasks:",
+  //   currentState.tasks,
+  //   );
+  //console.log(
+  // "[resumeBuildToDoStream] Current state list:",
+  // currentState.values?.list,
+  // );
+  //console.log(
+  // "[resumeBuildToDoStream] Current state inspector_feedback:",
+  //   currentState.values?.inspector_feedback,
+  //   );
 
   const streamCallback = (data: any) => {
-    console.log(
-      "[resumeBuildToDoStream] streamCallback called with:",
-      data?.type,
-      data?.node,
-    );
+    //console.log(
+    // "[resumeBuildToDoStream] streamCallback called with:",
+    // data?.type,
+    // data?.node,
+    // );
     if (resolveQueue) {
       resolveQueue(data);
       resolveQueue = null;
@@ -424,7 +424,7 @@ export const resumeBuildToDoStream = async function* (
       configurable: { thread_id: threadId },
     })
     .then((result) => {
-      console.log("[resumeBuildToDoStream] Workflow completed successfully");
+      //console.log("[resumeBuildToDoStream] Workflow completed successfully");
       isDone = true;
       if (resolveQueue) resolveQueue(null);
     })

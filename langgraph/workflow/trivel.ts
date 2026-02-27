@@ -63,7 +63,7 @@ const callPlannerNode = async (state: typeof GraphState.State) => {
     }
   }
 
-  console.log("trivel planner_response", fullResponse);
+  ////console.log("trivel planner_response", fullResponse);
   return { manager_response: fullResponse };
 };
 

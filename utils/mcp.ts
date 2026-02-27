@@ -48,7 +48,7 @@ export class McpClient {
       await this.connect();
     }
     const tools = await this.client.listTools();
-    console.log("DEBUG: MCP Tools:", JSON.stringify(tools, null, 2));
+    //console.log("DEBUG: MCP Tools:", JSON.stringify(tools, null, 2));
 
     const toolDefinitions: Record<string, ToolDefinition> = {};
 
@@ -124,7 +124,7 @@ export class AmapMcpClient {
     try {
       await this.client.connect(this.transport);
       this.isConnected = true;
-      console.log("Connected to Amap MCP server");
+      //console.log("Connected to Amap MCP server");
     } catch (error) {
       console.error("Failed to connect to Amap MCP server:", error);
       throw error;
@@ -136,7 +136,7 @@ export class AmapMcpClient {
       await this.connect();
     }
     const tools = await this.client.listTools();
-    console.log("DEBUG: Amap MCP Tools:", JSON.stringify(tools, null, 2));
+    //console.log("DEBUG: Amap MCP Tools:", JSON.stringify(tools, null, 2));
 
     const toolDefinitions: Record<string, ToolDefinition> = {};
 
@@ -235,7 +235,7 @@ export class XhsMcpClient {
       await this.connect();
     }
     const tools = await this.client.listTools();
-    console.log("DEBUG: XHS MCP Tools:", JSON.stringify(tools, null, 2));
+    //console.log("DEBUG: XHS MCP Tools:", JSON.stringify(tools, null, 2));
 
     const toolDefinitions: Record<string, ToolDefinition> = {};
 

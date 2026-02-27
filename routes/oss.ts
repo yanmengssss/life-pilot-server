@@ -36,7 +36,7 @@ router.get("/code", (req, res) => {
 
         // 5️⃣ 生成 uploadToken（也就是你说的 code）
         const uploadToken = putPolicy.uploadToken(mac);
-        console.log(uploadToken)
+        ////console.log(uploadToken)
         // 6️⃣ 返回给前端
         res.json({
             code: 200,

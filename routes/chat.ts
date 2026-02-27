@@ -18,7 +18,7 @@ router.post("/chat", async (req, res) => {
       req.body;
     context = context || "";
 
-    console.log("Final context to process:", context);
+    ////console.log("Final context to process:", context);
 
     let current_chat_id = chat_id;
     let current_conversation_name = conversation_name || context || "新对话";
@@ -98,7 +98,7 @@ router.post("/chat", async (req, res) => {
         finalThink += event.data.content;
       }
     }
-    console.log(finalResponse, finalThink);
+    ////console.log(finalResponse, finalThink);
     // 保存助手的最终回答
     if (finalResponse) {
       saveHistory({
