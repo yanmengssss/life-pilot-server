@@ -3,8 +3,8 @@ pipeline {
 
     environment {
         // 定义镜像名称和容器名称
-        IMAGE_NAME = 'LifePilot-server'
-        CONTAINER_NAME = 'LifePilot-server-app'
+        IMAGE_NAME = 'lifepilot-server'
+        CONTAINER_NAME = 'lifepilot-server-app'
         
         // 我们刚才截图里看到的那个凭据 ID
         CRED_ID = 'LifePilotServer' 
