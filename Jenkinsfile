@@ -18,19 +18,7 @@ pipeline {
     stages {
         stage('Checkout') {
             steps {
-                // 方法一：如果 LifePilotServer 是 Git 仓库凭证 (Username with password 或 SSH Username with private key)
-                // 请将下面的 url 替换为你的实际 Git 仓库地址
-                // 如果你已经在 Jenkins 项目配置页配置了 Git 仓库和凭证，可以直接使用 `checkout scm`
-                checkout([$class: 'GitSCM', 
-                    branches: [[name: '*/main']],  // 或 */master
-                    userRemoteConfigs: [[
-                        credentialsId: 'LifePilotServer', 
-                        url: 'https://github.com/your-username/LifePilotServer.git' // TODO: 修改为你的实际仓库地址
-                    ]]
-                ])
-                
-                // 【注意】如果你在任务界面直接填了代码库和选择了 LifePilotServer 凭证，可以把上面那一段删掉，直接写下面这句：
-                // checkout scm
+                checkout scm
             }
         }
 
