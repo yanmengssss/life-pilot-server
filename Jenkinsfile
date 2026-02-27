@@ -46,7 +46,7 @@ pipeline {
                             docker run -d \
                                 --name ${CONTAINER_NAME} \
                                 --restart unless-stopped \
-                                -p 8080:8080 \
+                                -p 5000:5000 \
                                 --env-file "${SECRET_ENV_FILE}" \
                                 ${IMAGE_NAME}:latest
                         """
