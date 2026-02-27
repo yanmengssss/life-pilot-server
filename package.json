@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "tsx watch app.ts",
     "start": "tsx app.ts",
+    "build": "tsc",
     "test": "echo \"Error: no test specified\" && exit 1"
   },
   "keywords": [],
@@ -39,7 +40,7 @@
     "prisma": "^6.17.1",
     "qiniu": "^7.14.0",
     "undici": "^7.16.0",
-    "yanmengs-rag-package": "link:..\\yanmengs-ragPackage"
+    "yanmengs-rag-package": "^1.0.1"
   },
   "devDependencies": {
     "@types/cors": "^2.8.17",

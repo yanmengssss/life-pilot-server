@@ -1,6 +1,7 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { SSEClientTransport } from "@modelcontextprotocol/sdk/client/sse.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 
 // Define a local interface for the tool, compatible with Vercel AI SDK
 interface ToolDefinition {
@@ -11,16 +12,13 @@ interface ToolDefinition {
 
 export class McpClient {
   private client: Client;
-  private transport: StdioClientTransport;
+  private transport: StreamableHTTPClientTransport;
   private isConnected: boolean = false;
 
   constructor() {
-    this.transport = new StdioClientTransport({
-      command: "node",
-      args: [
-        "C:\\Users\\zhenshuoHuang\\Desktop\\gruadion\\todoList_mcp\\dist\\index.js",
-      ],
-    });
+    this.transport = new StreamableHTTPClientTransport(
+      new URL(process.env.MCP_SERVER_URL!),
+    );
 
     this.client = new Client(
       {
